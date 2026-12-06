@@ -5272,8 +5272,13 @@
               "name": "_pretty_dialect_symbol_ref_token"
             },
             {
-              "type": "SYMBOL",
-              "name": "_pretty_dialect_quoted_symbol_ref"
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_pretty_dialect_quoted_symbol_ref"
+              },
+              "named": true,
+              "value": "string_literal"
             }
           ]
         },
@@ -5284,7 +5289,12 @@
               "type": "SEQ",
               "members": [
                 {
-                  "type": "STRING",
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_pretty_dialect_symbol_ref_coloncolon"
+                  },
+                  "named": false,
                   "value": "::"
                 },
                 {
@@ -7646,6 +7656,10 @@
     {
       "type": "SYMBOL",
       "name": "_pretty_dialect_fallback"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_pretty_dialect_symbol_ref_coloncolon"
     }
   ],
   "inline": [

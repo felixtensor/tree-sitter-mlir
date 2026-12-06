@@ -1720,14 +1720,6 @@
       "required": false,
       "types": [
         {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "invalid_escape",
-          "named": true
-        },
-        {
           "type": "string_literal",
           "named": true
         },

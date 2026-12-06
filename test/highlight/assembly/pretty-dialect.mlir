@@ -98,6 +98,11 @@ module attributes {
 //                                         ^ string
 //                                                ^ punctuation.special
 //                                                 ^ number
-  test.opaque = #foo.dialect<!x@#!@#>
+  test.opaque = #foo.dialect<!x@#!@#>,
 //                             ^ punctuation.special
+  test.colon_fallback = #review.data<@key::value>
+//                                   ^ string.special.symbol
+//                                       ^ punctuation.delimiter
+//                                        ^ punctuation.delimiter
+//                                         ^ keyword
 } {}
