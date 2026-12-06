@@ -736,7 +736,6 @@ func.func @g() { return }
             (caret_id)))
         (ERROR))
       (ERROR
-        (UNEXPECTED '(')
         (comment)
         (ERROR
           (UNEXPECTED ' '))

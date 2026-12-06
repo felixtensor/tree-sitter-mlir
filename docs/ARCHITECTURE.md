@@ -272,6 +272,7 @@ incremental fuzzing:
 | `_error_sentinel` | Never emitted; signals recovery lex states cleanly |
 | `_custom_body_module_keyword` | Emits only `module` after ruling out a module header |
 | `_pretty_dialect_fallback` | Non-recovery single-char punctuation fallback inside `pretty_dialect_item_body`; skips whitespace for tight node ranges and yields to grammar tokens and `.` (a regex fallback caused incremental fuzz hangs) |
+| `_pretty_dialect_symbol_ref_coloncolon` | Non-recovery `::` lookahead inside `pretty_dialect_item_body`; emits `::` only when followed (after whitespace/comments) by `@[a-zA-Z_]` or `@"` so `#dialect<@key::value>` keeps `:` punctuation fallback |
 
 Do not add scanner tokens or state unless pure grammar cannot express the syntax
 safely or fuzzing proves an incremental-parse failure.

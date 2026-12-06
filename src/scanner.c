@@ -19,6 +19,7 @@ enum TokenType {
   ERROR_SENTINEL,
   CUSTOM_BODY_MODULE_KEYWORD,
   PRETTY_DIALECT_FALLBACK,
+  PRETTY_DIALECT_SYMBOL_REF_COLONCOLON,
 };
 
 void *tree_sitter_mlir_external_scanner_create(void) { return NULL; }
@@ -1080,6 +1081,35 @@ static bool scan_pretty_dialect_fallback(TSLexer *lexer) {
   }
 }
 
+// At `:`: emit `::` only when followed (after optional whitespace/comments) by
+// a pretty-dialect symbol ref start (`@[a-zA-Z_]` or `@"`), so unknown dialect
+// payloads like `#review.data<@key::value>` keep their `:` punctuation fallback.
+static bool scan_pretty_dialect_symbol_ref_coloncolon(TSLexer *lexer) {
+  if (lexer->lookahead != ':') {
+    return false;
+  }
+  lexer->advance(lexer, false);
+  if (lexer->lookahead != ':') {
+    return false;
+  }
+  lexer->advance(lexer, false);
+  lexer->mark_end(lexer);
+  if (!skip_label_extras(lexer)) {
+    return false;
+  }
+  if (lexer->lookahead != '@') {
+    return false;
+  }
+  lexer->advance(lexer, false);
+  int32_t c = lexer->lookahead;
+  if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ||
+      c == '"') {
+    lexer->result_symbol = PRETTY_DIALECT_SYMBOL_REF_COLONCOLON;
+    return true;
+  }
+  return false;
+}
+
 bool tree_sitter_mlir_external_scanner_scan(void *payload, TSLexer *lexer,
                                             const bool *valid_symbols) {
   (void)payload;
@@ -1108,8 +1138,12 @@ bool tree_sitter_mlir_external_scanner_scan(void *payload, TSLexer *lexer,
   // recovery.
   bool recovering = valid_symbols[ERROR_SENTINEL];
 
-  // No other context external token is valid alongside
-  // `PRETTY_DIALECT_FALLBACK`.
+  // Only pretty-dialect external tokens are valid here; check `::` before
+  // `PRETTY_DIALECT_FALLBACK` (which always yields on `:`).
+  if (!recovering && valid_symbols[PRETTY_DIALECT_SYMBOL_REF_COLONCOLON] &&
+      lexer->lookahead == ':') {
+    return scan_pretty_dialect_symbol_ref_coloncolon(lexer);
+  }
   if (!recovering && valid_symbols[PRETTY_DIALECT_FALLBACK]) {
     return scan_pretty_dialect_fallback(lexer);
   }
