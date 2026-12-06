@@ -69,7 +69,35 @@ func.func private @nested_builtin_tuple(
 //                       ^ type.builtin
 )
 
-module attributes {llvm.cgprofile = [#llvm.cgprofile_entry<from = @from, to = @to, count = 222>]} {}
-//                                                                ^ punctuation.special
-//                                                                 ^ keyword
-//                                                                            ^ punctuation.special
+module attributes {
+  llvm.cgprofile = [#llvm.cgprofile_entry<from = @from, to = @to, count = 222>],
+//                                               ^ string.special.symbol
+//                                                ^ string.special.symbol
+//                                                           ^ string.special.symbol
+//                                                            ^ string.special.symbol
+  acc.routine_info = #acc.routine_info<[@acc_routine_0]>,
+//                                      ^ string.special.symbol
+//                                       ^ string.special.symbol
+  test.quoted = #test.quoted<@"0", @"quoted", @"a\nb">,
+//                           ^ string.special.symbol
+//                            ^ string.special.symbol
+//                                 ^ string.special.symbol
+//                                   ^ string.special.symbol
+//                                                ^ string.escape
+  test.nested = #test.nested<@mod::@sym, @mod::@"0", @"mod"::@sym>,
+//                           ^ string.special.symbol
+//                               ^ operator
+//                                 ^ string.special.symbol
+//                                             ^ string.special.symbol
+//                                                    ^ string.special.symbol
+//                                                           ^ string.special.symbol
+  test.fallback = #test.fallback<@ name, @ "str", @0>,
+//                               ^ punctuation.special
+//                                 ^ keyword
+//                                       ^ punctuation.special
+//                                         ^ string
+//                                                ^ punctuation.special
+//                                                 ^ number
+  test.opaque = #foo.dialect<!x@#!@#>
+//                             ^ punctuation.special
+} {}

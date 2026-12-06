@@ -617,6 +617,7 @@ export default grammar({
       seq('tuple', $.pretty_dialect_item_body),
       $._pretty_dialect_bang_body_token,
       $._pretty_dialect_body_attribute,
+      alias($._pretty_dialect_body_symbol_ref, $.symbol_ref_id),
     ),
     _pretty_dialect_value_content: $ => choice($.dialect_dim_list, $.type, prec(2, $.attribute), $._literal),
     _pretty_dialect_keyword_content: $ => choice(
@@ -637,6 +638,19 @@ export default grammar({
     _pretty_dialect_attribute_token: $ => token(prec(2, seq(
       '#', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$]/), '.', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.-]/),
     ))),
+    // Symbol refs (`@name`, `@"quoted"`, `@mod::@sym`) inside pretty dialect bodies.
+    // Single-token `@name` and `@"` prefixes beat `bare_id` and standalone `@` while
+    // rejecting whitespace (`@ name` / `@ "str"` stay fallback `@`) and keeping `@`
+    // decoupled from `_pretty_dialect_punctuation_content` (avoids query analysis stall).
+    _pretty_dialect_body_symbol_ref: $ => seq(
+      choice(
+        $._pretty_dialect_symbol_ref_token,
+        $._pretty_dialect_quoted_symbol_ref,
+      ),
+      optional(seq('::', alias($._pretty_dialect_body_symbol_ref, $.symbol_ref_id))),
+    ),
+    _pretty_dialect_symbol_ref_token: $ => token(prec(2, seq('@', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.]/)))),
+    _pretty_dialect_quoted_symbol_ref: $ => seq(token(prec(2, '@"')), repeat(stringContent($)), '"'),
 
     dimension_separator: $ => token(prec(10, 'x')),
     // Require a leading dimension before each `x` (avoids matching `input x` or `i8x16`).

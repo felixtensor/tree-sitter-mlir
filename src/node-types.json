@@ -1590,6 +1590,10 @@
           "named": true
         },
         {
+          "type": "symbol_ref_id",
+          "named": true
+        },
+        {
           "type": "tensor_literal",
           "named": true
         },
@@ -1715,6 +1719,14 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "escape_sequence",
+          "named": true
+        },
+        {
+          "type": "invalid_escape",
+          "named": true
+        },
         {
           "type": "string_literal",
           "named": true
@@ -2190,6 +2202,10 @@
   },
   {
     "type": "@",
+    "named": false
+  },
+  {
+    "type": "@\"",
     "named": false
   },
   {

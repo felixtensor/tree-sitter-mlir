@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **grammar:** parse symbol references (`@name`, `@"quoted"`, and nested
+  `@mod::@sym`) inside `pretty_dialect_item_body` as `symbol_ref_id` nodes
+  while keeping spaced `@ name`, `@ "str"`, numeric `@0`, and opaque
+  punctuation like `#foo.dialect<!x@#!@#>` on the standalone `@` fallback.
 - **grammar:** split bare-enum custom-body braces into a separate hidden
   `_custom_body_enum_brace_group` rule and narrow its GLR conflicts so
   downstream bracket-pair queries such as `("(" @open ")" @close)` compile
