@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **grammar/highlights:** support the builtin `mxi8` type (`mxi8_type`) in
+  scalar, container (`tensor`, `vector`, `memref`, `tuple`, `complex`),
+  dialect-body, and attribute-value positions, highlighted as `@type.builtin`.
+
 ### Fixed
 - **grammar/scanner:** parse symbol references (`@name`, `@"quoted"`, and
   nested `@mod::@sym`) inside `pretty_dialect_item_body` as `symbol_ref_id`
@@ -24,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `_custom_body_enum_brace_group` rule and narrow its GLR conflicts so
   downstream bracket-pair queries such as `("(" @open ")" @close)` compile
   without stalling in `ts_query__analyze_patterns` (no AST changes).
+
+### Changed
+- **examples:** sync the checked-in MLIR corpus to
+  `llvm-project@c1568852c9bb` (2026-12-06; 737 files, 225,337 lines).
 
 ## [0.2.1] - 2026-11-20
 

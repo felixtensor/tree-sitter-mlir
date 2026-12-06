@@ -46,7 +46,7 @@ Field contracts:
 ### Types
 
 `type`, `builtin_type`, `dialect_type`, `type_alias`, `type_alias_def`,
-`integer_type`, `float_type`, `index_type`, `none_type`, `token_type`,
+`integer_type`, `float_type`, `index_type`, `mxi8_type`, `none_type`, `token_type`,
 `complex_type`, `memref_type`, `tensor_type`, `tensor_encoding`,
 `vector_type`, `tuple_type`, `tuple_dim`, `opaque_type`,
 `dim_list`, `vector_dim_list`, `dialect_dim_list`, `dimension_separator`, `dimension_size`,
