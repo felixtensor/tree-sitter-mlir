@@ -5548,6 +5548,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "mxi8_type"
+        },
+        {
+          "type": "SYMBOL",
           "name": "memref_type"
         },
         {
@@ -5715,6 +5719,17 @@
         }
       }
     },
+    "mxi8_type": {
+      "type": "TOKEN",
+      "content": {
+        "type": "PREC",
+        "value": 5,
+        "content": {
+          "type": "STRING",
+          "value": "mxi8"
+        }
+      }
+    },
     "none_type": {
       "type": "TOKEN",
       "content": {
@@ -5771,6 +5786,10 @@
           {
             "type": "SYMBOL",
             "name": "index_type"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "mxi8_type"
           },
           {
             "type": "SYMBOL",

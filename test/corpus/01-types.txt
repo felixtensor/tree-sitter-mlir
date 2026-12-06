@@ -2072,6 +2072,127 @@ func.func @token_type(%arg0: token) {
                 (custom_op_name)))))))))
 
 ================================================================================
+mxi8 type
+================================================================================
+func.func @mxi8_type(%arg0: mxi8, %arg1: tensor<4xmxi8>) -> vector<2xmxi8> {
+  "foo"() {scalar = mxi8, attr = dense<tensor<2xmxi8> : [-128 : i8, 127 : i8]>} : () -> ()
+  "foo"() {attr = sparse<[[0, 0]], [-128]> : tensor<2x2xmxi8>} : () -> ()
+  %0 = "foo"() : () -> vector<2xmxi8>
+  return %0 : vector<2xmxi8>
+}
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list
+          (value_use)
+          (type
+            (builtin_type
+              (mxi8_type)))
+          (value_use)
+          (type
+            (builtin_type
+              (tensor_type
+                (dim_list
+                  (dimension_size)
+                  (type
+                    (builtin_type
+                      (mxi8_type))))))))
+        (func_return
+          (type_list_attr_parens
+            (type
+              (builtin_type
+                (vector_type
+                  (vector_dim_list
+                    (dimension_size))
+                  (mxi8_type))))))
+        (region
+          (entry_block
+            (operation
+              (generic_operation
+                (string_literal)
+                (attribute
+                  (dictionary_attribute
+                    (attribute_entry
+                      (bare_id)
+                      (attribute_value
+                        (type
+                          (builtin_type
+                            (mxi8_type)))))
+                    (attribute_entry
+                      (bare_id)
+                      (attribute_value
+                        (tensor_literal
+                          (type
+                            (builtin_type
+                              (tensor_type
+                                (dim_list
+                                  (dimension_size)
+                                  (type
+                                    (builtin_type
+                                      (mxi8_type)))))))
+                          (nested_idx_list
+                            (integer_literal)
+                            (type
+                              (builtin_type
+                                (integer_type)))
+                            (integer_literal)
+                            (type
+                              (builtin_type
+                                (integer_type)))))))))
+                (function_type)))
+            (operation
+              (generic_operation
+                (string_literal)
+                (attribute
+                  (dictionary_attribute
+                    (attribute_entry
+                      (bare_id)
+                      (attribute_value
+                        (tensor_literal
+                          (nested_idx_list
+                            (nested_idx_list
+                              (integer_literal)
+                              (integer_literal)))
+                          (nested_idx_list
+                            (integer_literal)))
+                        (type
+                          (builtin_type
+                            (tensor_type
+                              (dim_list
+                                (dimension_size)
+                                (dimension_size)
+                                (type
+                                  (builtin_type
+                                    (mxi8_type)))))))))))
+                (function_type)))
+            (operation
+              (op_result
+                (value_use))
+              (generic_operation
+                (string_literal)
+                (function_type
+                  (type
+                    (builtin_type
+                      (vector_type
+                        (vector_dim_list
+                          (dimension_size))
+                        (mxi8_type)))))))
+            (operation
+              (custom_operation
+                (custom_op_name)
+                (value_use)
+                (type
+                  (builtin_type
+                    (vector_type
+                      (vector_dim_list
+                        (dimension_size))
+                      (mxi8_type))))))))))))
+
+================================================================================
 Tuple containing a function type
 ================================================================================
 func.func @char_proc(%proc: tuple<() -> (), i64>) {

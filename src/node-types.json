@@ -481,6 +481,10 @@
           "named": true
         },
         {
+          "type": "mxi8_type",
+          "named": true
+        },
+        {
           "type": "none_type",
           "named": true
         },
@@ -595,6 +599,10 @@
         },
         {
           "type": "memref_type",
+          "named": true
+        },
+        {
+          "type": "mxi8_type",
           "named": true
         },
         {
@@ -1883,6 +1891,10 @@
           "named": true
         },
         {
+          "type": "mxi8_type",
+          "named": true
+        },
+        {
           "type": "none_type",
           "named": true
         },
@@ -2044,6 +2056,10 @@
         },
         {
           "type": "memref_type",
+          "named": true
+        },
+        {
+          "type": "mxi8_type",
           "named": true
         },
         {
@@ -2352,6 +2368,10 @@
   {
     "type": "module",
     "named": false
+  },
+  {
+    "type": "mxi8_type",
+    "named": true
   },
   {
     "type": "n_out_of_m",
