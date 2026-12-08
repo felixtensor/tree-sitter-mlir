@@ -244,15 +244,31 @@ payloads ahead of phantom region ops; `-1` on nested `pretty_dialect_item_body`
 prefers structured builtin types over balanced fallback bodies without
 discarding unknown payloads.
 
-Query-analysis invariant: `_custom_body_enum_brace_group` must remain a
-separate hidden rule—do not merge it back into `_custom_body_brace_group` or
-add it to `inline`. Naive inlining fails `tree-sitter generate` with an
-unresolved conflict; the silent regression is merging the branch back and
-declaring these conflicts on the paren-bearing `_custom_body_brace_group`,
-which binds both into the same `custom_operation` analysis subgraph and
-triggers combinatorial blowup in `ts_query__analyze_patterns` for downstream
-sibling bracket queries (e.g. `("(" @open ")" @close)`) while existing corpus
-tests still pass.
+Query-analysis invariant: `ts_query__perform_analysis` tracks and defers
+recursive states (into `deeper_states` until the recursion budget increases)
+only on repeated `parent_symbol` entries (`analysis_state__recursion_depth`) and
+tail-call-replaces 1-child unit productions. Distinct mutually-recursive
+multi-child hidden rules inside `custom_operation` therefore permute
+combinatorially up to `MAX_ANALYSIS_STATE_DEPTH` (8) and can also trigger
+duplicate-state amplification under `analysis_state__compare` for both
+downstream sibling bracket queries (`("(" @open ")" @close)`) and direct-child
+queries (`(custom_operation (bare_id) @keyword)`), even when all corpus tests
+pass and `STATE_COUNT` does not change. Keep these structural invariants:
+
+- Unify normal-mode recursive delimited containers (`(...)`, `[...]`, `<...>`,
+  `sparse(...)`, and `{ <brace_start> ... }`) under the single non-inlined
+  `_custom_body_group` rule sharing `_nested_custom_body_elements` /
+  `_custom_body_paren_elements`. Keep `_custom_body_brace_group` non-recursive
+  (`{%a, %b}` only, for its `op_result` conflict) and keep
+  `_custom_body_brace_follow` a 1-child unit rule so query analysis
+  tail-call-eliminates it.
+- Unify angle-mode delimited groups (`<...>`, `(...)`, `[...]`, `{...}`,
+  `sparse(...)`) under the single non-inlined `_custom_body_angle_delimited`
+  rule with shared `_custom_body_angle_elements` and **no edge back to
+  normal-mode rules**.
+- Keep `_custom_body_enum_brace_group` separate (not merged into
+  `_custom_body_group` or inlined) so its conflicts stay decoupled from paren
+  payloads, while sharing `_nested_custom_body_elements` for its tail.
 
 ### External Scanner
 
@@ -287,9 +303,11 @@ All gates must pass before merge:
    `examples/` with zero errors (parse smoke gate, not an exact AST baseline).
 3. **Generated-artifact check (CI)** — reruns `tree-sitter generate` and fails
    on stale `src/` artifacts.
-4. **Query validation (CI)** — compiles all six `queries/*.scm`, verifies
-   `tree-sitter tags` output, enforces the highlight capture allowlist via
-   `tree-sitter highlight --check`, and smoke-tests `folds.scm`/`indents.scm`.
+4. **Query validation (CI)** — compiles all six `queries/*.scm`, compiles
+   downstream-style sibling bracket queries (`()`, `[]`, `{}`, `<>`, `""`) under
+   a strict timeout to guard against `ts_query__analyze_patterns` blowups,
+   verifies `tree-sitter tags` output, enforces the highlight capture allowlist
+   via `tree-sitter highlight --check`, and smoke-tests `folds.scm`/`indents.scm`.
 5. **Bindings & packaging (CI)** — runs Rust/Python/Go/Node/Wasm tests and
    package dry-runs.
 6. **Parser fuzzing (`npm run fuzz`)** — rebuilds the parser, replays fixed

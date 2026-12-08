@@ -3698,3 +3698,52 @@ xevm.truncf %y { src_etype=f16, dst_etype=f8 }
 0:41 - 0:42         "="
 0:42 - 0:44         bare_id `f8`
 0:45 - 0:46         "}"
+
+================================================================================
+Angle-nested sparse operand braces stay flat without regions
+================================================================================
+test.op <sparse({a: i32})>
+test.next
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (bare_id)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name))))
+
+================================================================================
+Custom enum parameters with typed literal and bracket tail stay flat before region
+================================================================================
+test.params {mode = novel, count = 1 : i32, lanes = [1, 2]} {test.inner}
+test.next
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (bare_id)
+      (bare_id)
+      (bare_id)
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))
+      (bare_id)
+      (integer_literal)
+      (integer_literal)
+      (region
+        (entry_block
+          (operation
+            rhs: (custom_operation
+              name: (custom_op_name)))))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name))))

@@ -22,27 +22,39 @@ const stringContent = $ => choice(
   $.invalid_escape,
 );
 
+// Delimited custom-body group helpers (pure expansion into unified hidden rules
+// so query pattern analysis hits same-symbol recursion immediately).
+// prettier-ignore
+const customBodyParen = $ => seq('(', optional($._custom_body_paren_elements), ')');
+// prettier-ignore
+const customBodyBracket = $ => seq('[', optional($._nested_custom_body_elements), ']');
+// prettier-ignore
+const customBodyAngle = $ => seq('<', optional($._custom_body_angle_elements), '>');
+// prettier-ignore
+const customBodyAngleParen = $ => seq('(', optional($._custom_body_angle_elements), ')');
+// prettier-ignore
+const customBodyAngleBracket = $ => seq('[', optional($._custom_body_angle_elements), ']');
+
 // Non-region, non-dictionary lead token (or pair) after `{` in a custom body.
 // prettier-ignore
-const braceStart = ($, follow, paren) => choice(
-  $.symbol_ref_id, $._custom_body_angle_group,
+const braceStart = ($, follow, valueFollow, angleGroup) => choice(
+  $.symbol_ref_id, angleGroup,
   $.integer_literal, $.float_literal, $.variadic,
   '=', ':', '->', $._custom_body_operator_start,
   // String key precedes `=`, `,`, `}`; generic op name precedes `(`.
   seq($.string_literal, choice(follow, ':')),
   // Value starts a result list before `,`, `=`, `:`.
-  seq($.value_use, choice(follow, paren)),
+  seq($.value_use, valueFollow),
 );
 
 // Nested custom-body element other than `(...)`, `,`, `=`, `:`.
 // prettier-ignore
-const braceFollow = ($, braced, bracket) => choice(
+const braceFollow = ($, braced, extraGroups) => choice(
   $._custom_body_reference_element,
   $._custom_body_type_element,
   braced,
   $._custom_body_dialect_marker,
-  bracket,
-  $._custom_body_angle_group,
+  extraGroups,
   $._custom_body_atom,
   '->', $._custom_body_operator_punctuation,
   $.trailing_location,
@@ -98,7 +110,7 @@ export default grammar({
     $._tier1_custom_operation, $._tier2_custom_operation,
     $._custom_body_reference_element, $._custom_body_type_element,
     $._custom_body_attribute_or_braced_element, $._custom_body_dialect_marker,
-    $._custom_body_group, $._custom_body_atom, $._custom_body_literal_element,
+    $._custom_body_atom, $._custom_body_literal_element,
     $._custom_body_reserved_keyword, $._custom_body_affine_keyword,
     $._custom_body_brace_payload, $._custom_body_brace_start,
     $._custom_body_angle_brace_start, $._custom_body_angle_braced_element,
@@ -418,44 +430,70 @@ export default grammar({
     ),
     // Scanner stops before a boundary; requiring `}` forces local error recovery.
     _custom_body_unclosed_brace_group: $ => seq($._custom_body_unclosed_brace_prefix, '}'),
-    _custom_body_brace_group: $ => seq('{', choice(
-      seq($._custom_body_brace_start, repeat($._nested_custom_body_element)),
-      commaSep1($.value_use),
-    ), '}'),
+    // Non-recursive `{%a, %b}` payload; kept separate so its `op_result` conflict
+    // stays decoupled from the unified recursive container rules.
+    _custom_body_brace_group: $ => seq('{', commaSep1($.value_use), '}'),
     // Requires a bare_id enum value so dicts keep their nodes. Keep separate
-    // (and not inlined) so its conflicts stay decoupled from paren payloads.
+    // (and not inlined) so its conflicts stay decoupled from paren payloads,
+    // while sharing `_nested_custom_body_elements` for typed/bracketed tails.
     _custom_body_enum_brace_group: $ => seq(
       '{', repeat(seq($.bare_id, '=', $.attribute_value, ',')),
-      $.bare_id, '=', $.bare_id, repeat($._nested_custom_body_element), '}',
+      $.bare_id, '=', $.bare_id, optional($._nested_custom_body_elements), '}',
     ),
-    // Inside `<...>`, a bare key not followed by `=`/`,` is also a non-dict group (e.g. `struct<{a: i32}>`).
-    _custom_body_angle_brace_group: $ => seq('{', choice(
-      seq($._custom_body_angle_brace_start, repeat($._custom_body_angle_element)),
-      seq(
-        $.bare_id, choice($._custom_body_angle_brace_follow, $._custom_body_angle_paren, ':'),
-        repeat($._custom_body_angle_element),
-      ),
-      commaSep1($.value_use),
-    ), '}'),
 
     // No keyword may start this fallback (would out-lex dict keys / op names).
     // `#`, `!`, and non-label `^` leads are handled by `_custom_body_opaque_brace_group`.
-    _custom_body_brace_start: $ => braceStart($, $._custom_body_brace_follow, $._custom_body_paren),
-    _custom_body_angle_brace_start: $ => braceStart($, $._custom_body_angle_brace_follow, $._custom_body_angle_paren),
-    _custom_body_operator_start: $ => choice('*', '?', '+', $._custom_body_minus_punctuation, '/', '&', '|', '~'),
-    // Not inlined: keywords must reduce before `<`.
-    _custom_body_brace_follow: $ => braceFollow($, $._custom_body_attribute_or_braced_element, $._custom_body_bracket),
+    // Used only after `string_literal` inside `{...}` where `(...)` is excluded to preserve generic ops.
+    _custom_body_string_follow_brace_group: $ => seq(
+      '{', $._custom_body_brace_start, optional($._nested_custom_body_elements), '}',
+    ),
+    _custom_body_brace_start: $ => braceStart(
+      $,
+      choice(
+        $._custom_body_brace_follow,
+        customBodyBracket($),
+        customBodyAngle($),
+        seq($._sparse_keyword, customBodyParen($)),
+        $._custom_body_string_follow_brace_group,
+      ),
+      choice($._custom_body_brace_follow, $._custom_body_group),
+      customBodyAngle($),
+    ),
+    _custom_body_angle_brace_start: $ => braceStart(
+      $, $._custom_body_angle_brace_follow, $._custom_body_angle_brace_follow, customBodyAngle($),
+    ),
+    _custom_body_operator_start: $ => choice('*', '?', '+', '-', '/', '&', '|', '~'),
+    // Not inlined: keywords must reduce before `<`. Keeping every arm a 1-child unit
+    // rule lets query analysis tail-call-eliminate it without pushing a stack frame.
+    _custom_body_brace_follow: $ => choice(
+      $._custom_body_reference_element,
+      $._custom_body_type_element,
+      $._custom_body_attribute_or_braced_element,
+      $._custom_body_dialect_marker,
+      $._custom_body_atom,
+      '->', $._custom_body_operator_punctuation,
+      $.trailing_location,
+    ),
+    // Inside `<...>`, `{...}` is never a region so `"str" (...)` cannot be a generic op;
+    // referencing `_custom_body_angle_delimited` keeps this a 1-child unit rule.
     _custom_body_angle_brace_follow: $ => braceFollow(
-      $, $._custom_body_angle_braced_element, $._custom_body_angle_bracket,
+      $, $._custom_body_angle_braced_element, $._custom_body_angle_delimited,
     ),
 
     // ── Custom-body markers, groups, atoms & punctuation ────────────────────
     _custom_body_dialect_marker: $ => choice(
       $.custom_body_arrow, // <- (OpenMP loop transform)
       $._custom_body_module_symbol_arg, // module @sym / module(@sym)
-      $._custom_body_sparse_operand, // sparse(%idx : type)
     ),
-    _custom_body_group: $ => choice($._custom_body_paren, $._custom_body_bracket, $._custom_body_angle_group),
+    // Unified non-inlined group rule keeps query pattern analysis from permuting
+    // distinct hidden container symbols across nested `(`, `[`, `<`, `{`, `sparse(...)`.
+    _custom_body_group: $ => choice(
+      customBodyParen($),
+      customBodyBracket($),
+      customBodyAngle($),
+      seq($._sparse_keyword, customBodyParen($)),
+      seq('{', $._custom_body_brace_start, optional($._nested_custom_body_elements), '}'),
+    ),
     _custom_body_atom: $ => choice($._custom_body_literal_element, $._custom_body_reserved_keyword, $.bare_id),
 
     custom_body_dim_list: $ => prec.dynamic(1, seq(
@@ -478,12 +516,11 @@ export default grammar({
     _custom_body_punctuation: $ => choice($._custom_body_separator_punctuation, $._custom_body_operator_punctuation),
     _custom_body_separator_punctuation: $ => choice(',', '=', ':', '->'),
     _custom_body_operator_punctuation: $ => choice(
-      '*', '?', $.dimension_separator, '+', $._custom_body_minus_punctuation, '/', '&', '|', '~',
+      '*', '?', $.dimension_separator, '+', '-', '/', '&', '|', '~',
     ),
-    _custom_body_minus_punctuation: $ => '-',
 
-    _custom_body_paren: $ => seq('(', repeat(choice($._custom_body_typed_arg_attr, $._nested_custom_body_element)), ')'),
-    _custom_body_bracket: $ => seq('[', repeat($._nested_custom_body_element), ']'),
+    _custom_body_paren_elements: $ => repeat1(choice($._custom_body_typed_arg_attr, $._nested_custom_body_element)),
+    _nested_custom_body_elements: $ => repeat1($._nested_custom_body_element),
     _custom_body_value_group: $ => seq('{', $.value_use, ':', $.type, repeat(seq(',', $.value_use, ':', $.type)), '}'),
     _custom_body_tuple_group: $ => seq('{', $._custom_body_tuple, repeat(seq(',', $._custom_body_tuple)), '}'),
     _custom_body_tuple: $ => seq('(', $._value_use_list, ')'),
@@ -510,19 +547,18 @@ export default grammar({
       alias($._custom_body_module_keyword, 'module'),
       choice($.symbol_ref_id, seq('(', $.symbol_ref_id, ')')),
     ),
-    _custom_body_sparse_operand: $ => seq($._sparse_keyword, $._custom_body_paren),
     _custom_body_location_list: $ => seq(token('loc'), '(', '[', optional($._value_use_list), ']', ')'),
 
     // `{...}` anywhere inside `<...>` (at any nesting depth) is never a region.
-    _custom_body_angle_group: $ => seq('<', repeat($._custom_body_angle_element), '>'),
+    // Unify all nested angle delimiters under one non-inlined rule so query analysis
+    // recognizes repeated `parent_symbol` entries early and defers deeper nesting.
+    _custom_body_angle_elements: $ => repeat1($._custom_body_angle_element),
     _custom_body_angle_element: $ => choice(
       $._custom_body_reference_element,
       $._custom_body_type_element,
       $._custom_body_angle_braced_element,
       $._custom_body_dialect_marker,
-      $._custom_body_angle_paren,
-      $._custom_body_angle_bracket,
-      $._custom_body_angle_group,
+      $._custom_body_angle_delimited,
       $._custom_body_atom,
       $._custom_body_punctuation,
       $.trailing_location,
@@ -531,10 +567,22 @@ export default grammar({
       $.attribute,
       $._custom_body_brace_payload,
       $._custom_body_opaque_brace_group,
-      $._custom_body_angle_brace_group,
     ),
-    _custom_body_angle_paren: $ => seq('(', repeat($._custom_body_angle_element), ')'),
-    _custom_body_angle_bracket: $ => seq('[', repeat($._custom_body_angle_element), ']'),
+    _custom_body_angle_delimited: $ => choice(
+      customBodyAngle($),
+      customBodyAngleParen($),
+      customBodyAngleBracket($),
+      seq($._sparse_keyword, customBodyAngleParen($)),
+      // Inside `<...>`, a bare key not followed by `=`/`,` is also a non-dict group (e.g. `struct<{a: i32}>`).
+      seq('{', choice(
+        seq($._custom_body_angle_brace_start, optional($._custom_body_angle_elements)),
+        seq(
+          $.bare_id, choice($._custom_body_angle_brace_follow, ':'),
+          optional($._custom_body_angle_elements),
+        ),
+        commaSep1($.value_use),
+      ), '}'),
+    ),
 
     // OpenMP mapped-from arrow (`<-`). Kept as separate `<` and `-` tokens so a
     // length-2 token cannot mis-lex negative payloads like `#smt.bv<-1>`.

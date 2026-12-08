@@ -94,8 +94,20 @@ jobs:
           example="$(find examples -name '*.mlir' -print -quit)"
           for query in queries/*.scm; do
             echo "Compiling ${query}"
-            tree-sitter query "${query}" "${example}" >/dev/null
+            timeout 15 tree-sitter query "${query}" "${example}" >/dev/null
           done
+
+          echo "Compiling downstream sibling bracket queries"
+          brackets_query="$(mktemp)"
+          trap 'rm -f "${brackets_query}"' EXIT
+          cat >"${brackets_query}" <<'EOF'
+          ("(" @open ")" @close)
+          ("[" @open "]" @close)
+          ("{" @open "}" @close)
+          ("<" @open ">" @close)
+          ("\"" @open "\"" @close)
+          EOF
+          timeout 15 tree-sitter query "${brackets_query}" "${example}" >/dev/null
 
           echo "Validating tags query"
           tags_output="$(tree-sitter tags test/highlight/integration/linalg.mlir)"
