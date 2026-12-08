@@ -123,7 +123,7 @@ export default grammar({
   // Precedence tiers:
   //   20 — Tier-1 op keywords (func.func, llvm.func, module, builtin.module) > _dotted_op_name
   //   10 — Tier-2 _dotted_op_name / _bare_op_name > bare_id (terminates prior custom body)
-  //    5 — Builtin primitive types (i32, f32, index, mxi8, none, token) > bare_id
+  //    5 — Builtin primitive types (i32, f32, index, none, token) > bare_id
   //    2 — $.type inside _custom_body_element > other body elements
   rules: {
     // =========================================================================
@@ -734,7 +734,7 @@ export default grammar({
       'f8E5M2', 'f8E5M2FNUZ', 'f8E5M3FNU', 'f8E8M0FNU',
     ))),
     index_type: $ => token(prec(5, 'index')),
-    mxi8_type: $ => token(prec(5, 'mxi8')),
+    mxi8_type: $ => 'mxi8',
     none_type: $ => token(prec(5, 'none')),
     token_type: $ => token(prec(5, 'token')),
     complex_type: $ => seq($._complex_type_start, $._prim_type, '>'),

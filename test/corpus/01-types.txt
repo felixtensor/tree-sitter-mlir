@@ -2193,6 +2193,29 @@ func.func @mxi8_type(%arg0: mxi8, %arg1: tensor<4xmxi8>) -> vector<2xmxi8> {
                       (mxi8_type))))))))))))
 
 ================================================================================
+mxi8 prefix in longer identifiers stays bare_id
+================================================================================
+test.op <mxi8.flag>
+test.op !vendor.ty<mxi8_extra>
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (bare_id)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (type
+        (dialect_type
+          (pretty_dialect_item
+            (dialect_namespace)
+            (dialect_ident)
+            (pretty_dialect_item_body
+              (bare_id))))))))
+
+================================================================================
 Tuple containing a function type
 ================================================================================
 func.func @char_proc(%proc: tuple<() -> (), i64>) {
