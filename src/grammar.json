@@ -5981,15 +5981,8 @@
       }
     },
     "mxi8_type": {
-      "type": "TOKEN",
-      "content": {
-        "type": "PREC",
-        "value": 5,
-        "content": {
-          "type": "STRING",
-          "value": "mxi8"
-        }
-      }
+      "type": "STRING",
+      "value": "mxi8"
     },
     "none_type": {
       "type": "TOKEN",
