@@ -2946,48 +2946,27 @@
           "value": "{"
         },
         {
-          "type": "CHOICE",
+          "type": "SEQ",
           "members": [
             {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_custom_body_brace_start"
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_nested_custom_body_element"
-                  }
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "value_use"
             },
             {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "value_use"
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "STRING",
-                        "value": ","
-                      },
-                      {
-                        "type": "SYMBOL",
-                        "name": "value_use"
-                      }
-                    ]
+              "type": "REPEAT",
+              "content": {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ","
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "value_use"
                   }
-                }
-              ]
+                ]
+              }
             }
           ]
         },
@@ -3041,11 +3020,16 @@
           "name": "bare_id"
         },
         {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_nested_custom_body_element"
-          }
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_nested_custom_body_elements"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -3053,7 +3037,7 @@
         }
       ]
     },
-    "_custom_body_angle_brace_group": {
+    "_custom_body_string_follow_brace_group": {
       "type": "SEQ",
       "members": [
         {
@@ -3061,81 +3045,18 @@
           "value": "{"
         },
         {
+          "type": "SYMBOL",
+          "name": "_custom_body_brace_start"
+        },
+        {
           "type": "CHOICE",
           "members": [
             {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_custom_body_angle_brace_start"
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_custom_body_angle_element"
-                  }
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_nested_custom_body_elements"
             },
             {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "bare_id"
-                },
-                {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "SYMBOL",
-                      "name": "_custom_body_angle_brace_follow"
-                    },
-                    {
-                      "type": "SYMBOL",
-                      "name": "_custom_body_angle_paren"
-                    },
-                    {
-                      "type": "STRING",
-                      "value": ":"
-                    }
-                  ]
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_custom_body_angle_element"
-                  }
-                }
-              ]
-            },
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "value_use"
-                },
-                {
-                  "type": "REPEAT",
-                  "content": {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "STRING",
-                        "value": ","
-                      },
-                      {
-                        "type": "SYMBOL",
-                        "name": "value_use"
-                      }
-                    ]
-                  }
-                }
-              ]
+              "type": "BLANK"
             }
           ]
         },
@@ -3153,8 +3074,29 @@
           "name": "symbol_ref_id"
         },
         {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_group"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "<"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_custom_body_angle_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": ">"
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -3195,8 +3137,101 @@
               "type": "CHOICE",
               "members": [
                 {
-                  "type": "SYMBOL",
-                  "name": "_custom_body_brace_follow"
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_custom_body_brace_follow"
+                    },
+                    {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "STRING",
+                          "value": "["
+                        },
+                        {
+                          "type": "CHOICE",
+                          "members": [
+                            {
+                              "type": "SYMBOL",
+                              "name": "_nested_custom_body_elements"
+                            },
+                            {
+                              "type": "BLANK"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "STRING",
+                          "value": "]"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "STRING",
+                          "value": "<"
+                        },
+                        {
+                          "type": "CHOICE",
+                          "members": [
+                            {
+                              "type": "SYMBOL",
+                              "name": "_custom_body_angle_elements"
+                            },
+                            {
+                              "type": "BLANK"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "STRING",
+                          "value": ">"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "SEQ",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_sparse_keyword"
+                        },
+                        {
+                          "type": "SEQ",
+                          "members": [
+                            {
+                              "type": "STRING",
+                              "value": "("
+                            },
+                            {
+                              "type": "CHOICE",
+                              "members": [
+                                {
+                                  "type": "SYMBOL",
+                                  "name": "_custom_body_paren_elements"
+                                },
+                                {
+                                  "type": "BLANK"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "STRING",
+                              "value": ")"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "_custom_body_string_follow_brace_group"
+                    }
+                  ]
                 },
                 {
                   "type": "STRING",
@@ -3222,7 +3257,7 @@
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "_custom_body_paren"
+                  "name": "_custom_body_group"
                 }
               ]
             }
@@ -3238,8 +3273,29 @@
           "name": "symbol_ref_id"
         },
         {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_group"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "<"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_custom_body_angle_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": ">"
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -3299,17 +3355,8 @@
               "name": "value_use"
             },
             {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_custom_body_angle_brace_follow"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "_custom_body_angle_paren"
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_custom_body_angle_brace_follow"
             }
           ]
         }
@@ -3331,8 +3378,8 @@
           "value": "+"
         },
         {
-          "type": "SYMBOL",
-          "name": "_custom_body_minus_punctuation"
+          "type": "STRING",
+          "value": "-"
         },
         {
           "type": "STRING",
@@ -3373,14 +3420,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_custom_body_bracket"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_group"
-        },
-        {
-          "type": "SYMBOL",
           "name": "_custom_body_atom"
         },
         {
@@ -3418,11 +3457,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_custom_body_angle_bracket"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_group"
+          "name": "_custom_body_angle_delimited"
         },
         {
           "type": "SYMBOL",
@@ -3452,10 +3487,6 @@
         {
           "type": "SYMBOL",
           "name": "_custom_body_module_symbol_arg"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_custom_body_sparse_operand"
         }
       ]
     },
@@ -3463,16 +3494,142 @@
       "type": "CHOICE",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "_custom_body_paren"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "("
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_custom_body_paren_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": ")"
+            }
+          ]
         },
         {
-          "type": "SYMBOL",
-          "name": "_custom_body_bracket"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "["
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_nested_custom_body_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "]"
+            }
+          ]
         },
         {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_group"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "<"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_custom_body_angle_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": ">"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_sparse_keyword"
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_custom_body_paren_elements"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                },
+                {
+                  "type": "STRING",
+                  "value": ")"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "{"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_custom_body_brace_start"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_nested_custom_body_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "}"
+            }
+          ]
         }
       ]
     },
@@ -3658,8 +3815,8 @@
           "value": "+"
         },
         {
-          "type": "SYMBOL",
-          "name": "_custom_body_minus_punctuation"
+          "type": "STRING",
+          "value": "-"
         },
         {
           "type": "STRING",
@@ -3679,58 +3836,28 @@
         }
       ]
     },
-    "_custom_body_minus_punctuation": {
-      "type": "STRING",
-      "value": "-"
-    },
-    "_custom_body_paren": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "("
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_custom_body_typed_arg_attr"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_nested_custom_body_element"
-              }
-            ]
-          }
-        },
-        {
-          "type": "STRING",
-          "value": ")"
-        }
-      ]
-    },
-    "_custom_body_bracket": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "["
-        },
-        {
-          "type": "REPEAT",
-          "content": {
+    "_custom_body_paren_elements": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_custom_body_typed_arg_attr"
+          },
+          {
             "type": "SYMBOL",
             "name": "_nested_custom_body_element"
           }
-        },
-        {
-          "type": "STRING",
-          "value": "]"
-        }
-      ]
+        ]
+      }
+    },
+    "_nested_custom_body_elements": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_nested_custom_body_element"
+      }
     },
     "_custom_body_value_group": {
       "type": "SEQ",
@@ -4056,19 +4183,6 @@
         }
       ]
     },
-    "_custom_body_sparse_operand": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_sparse_keyword"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_custom_body_paren"
-        }
-      ]
-    },
     "_custom_body_location_list": {
       "type": "SEQ",
       "members": [
@@ -4109,25 +4223,12 @@
         }
       ]
     },
-    "_custom_body_angle_group": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "<"
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_custom_body_angle_element"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": ">"
-        }
-      ]
+    "_custom_body_angle_elements": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_custom_body_angle_element"
+      }
     },
     "_custom_body_angle_element": {
       "type": "CHOICE",
@@ -4150,15 +4251,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_custom_body_angle_paren"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_bracket"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_group"
+          "name": "_custom_body_angle_delimited"
         },
         {
           "type": "SYMBOL",
@@ -4188,50 +4281,218 @@
         {
           "type": "SYMBOL",
           "name": "_custom_body_opaque_brace_group"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_custom_body_angle_brace_group"
         }
       ]
     },
-    "_custom_body_angle_paren": {
-      "type": "SEQ",
+    "_custom_body_angle_delimited": {
+      "type": "CHOICE",
       "members": [
         {
-          "type": "STRING",
-          "value": "("
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "<"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_custom_body_angle_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": ">"
+            }
+          ]
         },
         {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_custom_body_angle_element"
-          }
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "("
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_custom_body_angle_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": ")"
+            }
+          ]
         },
         {
-          "type": "STRING",
-          "value": ")"
-        }
-      ]
-    },
-    "_custom_body_angle_bracket": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "["
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "["
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "_custom_body_angle_elements"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "]"
+            }
+          ]
         },
         {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_custom_body_angle_element"
-          }
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_sparse_keyword"
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_custom_body_angle_elements"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                },
+                {
+                  "type": "STRING",
+                  "value": ")"
+                }
+              ]
+            }
+          ]
         },
         {
-          "type": "STRING",
-          "value": "]"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "{"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SEQ",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_custom_body_angle_brace_start"
+                    },
+                    {
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_custom_body_angle_elements"
+                        },
+                        {
+                          "type": "BLANK"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "SEQ",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "bare_id"
+                    },
+                    {
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_custom_body_angle_brace_follow"
+                        },
+                        {
+                          "type": "STRING",
+                          "value": ":"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_custom_body_angle_elements"
+                        },
+                        {
+                          "type": "BLANK"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "SEQ",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "value_use"
+                    },
+                    {
+                      "type": "REPEAT",
+                      "content": {
+                        "type": "SEQ",
+                        "members": [
+                          {
+                            "type": "STRING",
+                            "value": ","
+                          },
+                          {
+                            "type": "SYMBOL",
+                            "name": "value_use"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "}"
+            }
+          ]
         }
       ]
     },
@@ -7688,7 +7949,6 @@
     "_custom_body_type_element",
     "_custom_body_attribute_or_braced_element",
     "_custom_body_dialect_marker",
-    "_custom_body_group",
     "_custom_body_atom",
     "_custom_body_literal_element",
     "_custom_body_reserved_keyword",

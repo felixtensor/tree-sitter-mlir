@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dialect-body, and attribute-value positions, highlighted as `@type.builtin`.
 
 ### Fixed
+- **grammar/ci:** eliminate the `ts_query__analyze_patterns` combinatorial
+  branch blowup on `custom_operation` (which stalled downstream Zed
+  `brackets.scm` compilation after `#121` and risked blowups on
+  `(custom_operation (bare_id) @keyword)`) by unifying normal-mode recursive
+  delimited containers (`(`, `[`, `<`, `{`, `sparse(...)`) under
+  `_custom_body_group`, unifying angle-mode containers under
+  `_custom_body_angle_delimited`, keeping `_custom_body_brace_group`
+  non-recursive and `_custom_body_brace_follow` a 1-child unit rule, breaking
+  the angle-mode `sparse(...)` cycle back to normal-mode parens, and gating
+  sibling bracket query compilation in CI (no `node-types.json` or valid-MLIR
+  AST changes; `<sparse({...})>` now stays region-free).
 - **grammar/scanner:** parse symbol references (`@name`, `@"quoted"`, and
   nested `@mod::@sym`) inside `pretty_dialect_item_body` as `symbol_ref_id`
   nodes (retaining `string_literal` on quoted symbols for string scopes) while
