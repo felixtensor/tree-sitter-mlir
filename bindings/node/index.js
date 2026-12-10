@@ -5,8 +5,9 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 
 // A `bun build --compile` executable has no package directory for node-gyp-build to search, so
 // require the prebuild directly. Its path has to stay static for Bun to embed the addon.
+// `prebuildify` encodes the scoped package name `@felixtensor/tree-sitter-mlir` with `+`.
 const binding = typeof process.versions.bun === "string" && Bun.isStandaloneExecutable
-  ? require(`../../prebuilds/${process.platform}-${process.arch}/tree-sitter-mlir.node`)
+  ? require(`../../prebuilds/${process.platform}-${process.arch}/@felixtensor+tree-sitter-mlir.node`)
   : (await import("node-gyp-build")).default(root);
 
 try {
