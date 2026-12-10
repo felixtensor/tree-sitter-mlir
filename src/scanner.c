@@ -20,6 +20,7 @@ enum TokenType {
   CUSTOM_BODY_MODULE_KEYWORD,
   PRETTY_DIALECT_FALLBACK,
   PRETTY_DIALECT_SYMBOL_REF_COLONCOLON,
+  COMPLEX_TYPE_KEYWORD,
 };
 
 void *tree_sitter_mlir_external_scanner_create(void) { return NULL; }
@@ -42,6 +43,31 @@ void tree_sitter_mlir_external_scanner_deserialize(void *payload,
 }
 
 static bool is_digit(int32_t c) { return c >= '0' && c <= '9'; }
+
+static bool is_hex_digit(int32_t c) {
+  return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+static bool scan_unsigned_integer(TSLexer *lexer) {
+  if (!is_digit(lexer->lookahead))
+    return false;
+  if (lexer->lookahead == '0') {
+    lexer->advance(lexer, false);
+    if (lexer->lookahead == 'x') {
+      lexer->advance(lexer, false);
+      if (!is_hex_digit(lexer->lookahead))
+        return false;
+      do {
+        lexer->advance(lexer, false);
+      } while (is_hex_digit(lexer->lookahead));
+      return true;
+    }
+  }
+  while (is_digit(lexer->lookahead)) {
+    lexer->advance(lexer, false);
+  }
+  return true;
+}
 
 static bool is_inline_space(int32_t c) {
   return c == ' ' || c == '\t' || c == '\f' || c == '\v';
@@ -95,6 +121,22 @@ static SuffixIdResult scan_suffix_id(TSLexer *lexer, bool mark) {
   return SUFFIX_ID_COMPLETE;
 }
 
+static bool scan_ssa_base_id(TSLexer *lexer) {
+  if (is_digit(lexer->lookahead)) {
+    do {
+      lexer->advance(lexer, false);
+    } while (is_digit(lexer->lookahead));
+    return true;
+  }
+  if (is_identifier_start(lexer->lookahead)) {
+    do {
+      lexer->advance(lexer, false);
+    } while (is_identifier_char(lexer->lookahead));
+    return true;
+  }
+  return false;
+}
+
 static SuffixIdResult scan_caret_id(TSLexer *lexer, bool mark) {
   lexer->advance(lexer, false);
   return scan_suffix_id(lexer, mark);
@@ -113,16 +155,38 @@ static void scan_dialect_envelope_tail(TSLexer *lexer, int *angles) {
   }
 }
 
-// Internal probes cannot rewind; track an attached dialect envelope if `#` was
-// consumed.
-static bool scan_probe_suffix_id(TSLexer *lexer, bool *line_start,
-                                 int *angles) {
-  if (line_start)
-    *line_start = false;
-  SuffixIdResult result = scan_suffix_id(lexer, false);
-  if (result == SUFFIX_ID_HASH && angles)
-    scan_dialect_envelope_tail(lexer, angles);
-  return result == SUFFIX_ID_COMPLETE;
+// Scan a single word using `[a-zA-Z0-9_]` for generic-property keyword checks.
+static bool is_generic_property_keyword(const char *word) {
+  if ((word[0] == 'i' && is_digit(word[1])) ||
+      ((word[0] == 's' || word[0] == 'u') && word[1] == 'i' &&
+       is_digit(word[2]))) {
+    const char *p = word[0] == 'i' ? word + 1 : word + 2;
+    while (is_digit(*p))
+      p++;
+    return *p == '\0';
+  }
+  return strcmp(word, "true") == 0 || strcmp(word, "false") == 0 ||
+         strcmp(word, "unit") == 0 || strcmp(word, "uninitialized") == 0 ||
+         strcmp(word, "dense") == 0 || strcmp(word, "sparse") == 0 ||
+         strcmp(word, "dense_resource") == 0 || strcmp(word, "array") == 0 ||
+         strcmp(word, "affine_map") == 0 || strcmp(word, "affine_set") == 0 ||
+         strcmp(word, "strided") == 0 || strcmp(word, "distinct") == 0 ||
+         strcmp(word, "loc") == 0 || strcmp(word, "index") == 0 ||
+         strcmp(word, "mxi8") == 0 || strcmp(word, "none") == 0 ||
+         strcmp(word, "token") == 0 || strcmp(word, "complex") == 0 ||
+         strcmp(word, "memref") == 0 || strcmp(word, "tensor") == 0 ||
+         strcmp(word, "vector") == 0 || strcmp(word, "tuple") == 0 ||
+         strcmp(word, "opaque") == 0 || strcmp(word, "f16") == 0 ||
+         strcmp(word, "tf32") == 0 || strcmp(word, "f32") == 0 ||
+         strcmp(word, "f64") == 0 || strcmp(word, "f80") == 0 ||
+         strcmp(word, "f128") == 0 || strcmp(word, "bf16") == 0 ||
+         strcmp(word, "f4E2M1FN") == 0 || strcmp(word, "f6E2M3FN") == 0 ||
+         strcmp(word, "f6E3M2FN") == 0 || strcmp(word, "f8E3M4") == 0 ||
+         strcmp(word, "f8E4M3") == 0 || strcmp(word, "f8E4M3FN") == 0 ||
+         strcmp(word, "f8E4M3FNUZ") == 0 ||
+         strcmp(word, "f8E4M3B11FNUZ") == 0 || strcmp(word, "f8E5M2") == 0 ||
+         strcmp(word, "f8E5M2FNUZ") == 0 || strcmp(word, "f8E5M3FNU") == 0 ||
+         strcmp(word, "f8E8M0FNU") == 0;
 }
 
 // Start of a custom op name or generic op string literal.
@@ -280,7 +344,8 @@ static bool scan_opaque_brace_tail(TSLexer *lexer, int depth) {
 static bool scan_op_result_sigil(TSLexer *lexer, bool mark, bool *line_start,
                                  int *angles);
 static bool scan_generic_op_quote(TSLexer *lexer, bool mark, bool *line_start,
-                                  int *parens, int *angles);
+                                  int *braces, int *parens, int *brackets,
+                                  int *angles);
 
 static bool skip_payload_extras(TSLexer *lexer, bool *line_start) {
   for (;;) {
@@ -338,13 +403,13 @@ scan_module_symbol_tail(TSLexer *lexer, bool *line_start, int *angles) {
       lexer->advance(lexer, false);
       while (lexer->lookahead != '"') {
         if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-            lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
-            lexer->lookahead == '\v')
+            lexer->lookahead == '\f' || lexer->lookahead == '\v')
           return MODULE_SYMBOL_INVALID;
         if (lexer->lookahead == '\\') {
           lexer->advance(lexer, false);
           if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-              lexer->lookahead == '\r')
+              lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
+              lexer->lookahead == '\v')
             return MODULE_SYMBOL_INVALID;
         }
         lexer->advance(lexer, false);
@@ -445,11 +510,13 @@ static bool is_fallback_brace_lead(TSLexer *lexer, bool *line_start) {
     lexer->advance(lexer, false);
     while (lexer->lookahead != '"') {
       if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-          lexer->lookahead == '\r')
+          lexer->lookahead == '\f' || lexer->lookahead == '\v')
         return false;
       if (lexer->lookahead == '\\') {
         lexer->advance(lexer, false);
-        if (lexer->lookahead == '\0')
+        if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
+            lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
+            lexer->lookahead == '\v')
           return false;
       }
       lexer->advance(lexer, false);
@@ -531,7 +598,8 @@ static bool scan_fallback_brace_tail(TSLexer *lexer, bool line_start) {
     }
     if (direct_line && c == '"') {
       line_start = false;
-      if (scan_generic_op_quote(lexer, false, &line_start, &parens, &angles))
+      if (scan_generic_op_quote(lexer, false, &line_start, &braces, &parens,
+                                &brackets, &angles))
         return false;
       continue;
     }
@@ -746,17 +814,26 @@ static bool skip_probe_extras(TSLexer *lexer, bool *line_start) {
 static bool scan_alias_definition_sigil(TSLexer *lexer) {
   lexer->advance(lexer, false);
   lexer->mark_end(lexer);
-  if (!((lexer->lookahead >= 'a' && lexer->lookahead <= 'z') ||
-        (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z') ||
-        lexer->lookahead == '_')) {
+  if (is_digit(lexer->lookahead)) {
+    do {
+      lexer->advance(lexer, false);
+    } while (is_digit(lexer->lookahead));
+  } else if ((lexer->lookahead >= 'a' && lexer->lookahead <= 'z') ||
+             (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z') ||
+             lexer->lookahead == '_' || lexer->lookahead == '$' ||
+             lexer->lookahead == '-') {
+    do {
+      lexer->advance(lexer, false);
+    } while ((lexer->lookahead >= 'a' && lexer->lookahead <= 'z') ||
+             (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z') ||
+             is_digit(lexer->lookahead) || lexer->lookahead == '_' ||
+             lexer->lookahead == '$' || lexer->lookahead == '-');
+  } else {
     return false;
   }
-  do {
-    lexer->advance(lexer, false);
-  } while ((lexer->lookahead >= 'a' && lexer->lookahead <= 'z') ||
-           (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z') ||
-           is_digit(lexer->lookahead) || lexer->lookahead == '_' ||
-           lexer->lookahead == '$');
+  if (lexer->lookahead == '.' || lexer->lookahead == '<') {
+    return false;
+  }
   if (!skip_label_extras(lexer)) {
     return false;
   }
@@ -841,23 +918,83 @@ at_block_label_tail(TSLexer *lexer, int *brace_depth, bool *line_start) {
                                  : BLOCK_LABEL_TAIL_NOT_FOUND;
 }
 
-// At `%`: emit only `%` when lookahead matches `%id (, %id)* = <op-name-start>`
-// (distinguishes op result lists from custom-body `%i = %lb`).
+// Positioned after `%`: scan base SSA id plus optional `: <uint>` count (with
+// whitespace/comments) or `#<digits>` selector, leaving lookahead past trailing
+// extras.
+static bool scan_op_result_item(TSLexer *lexer, bool *line_start, int *angles) {
+  if (line_start)
+    *line_start = false;
+  if (!scan_ssa_base_id(lexer))
+    return false;
+  if (!skip_probe_extras(lexer, line_start))
+    return false;
+  if (lexer->lookahead == '#') {
+    lexer->advance(lexer, false);
+    if (line_start)
+      *line_start = false;
+    if (!is_digit(lexer->lookahead)) {
+      if (angles)
+        scan_dialect_envelope_tail(lexer, angles);
+      return false;
+    }
+    do {
+      lexer->advance(lexer, false);
+    } while (is_digit(lexer->lookahead));
+    return skip_probe_extras(lexer, line_start);
+  }
+  if (lexer->lookahead == ':') {
+    lexer->advance(lexer, false);
+    if (line_start)
+      *line_start = false;
+    if (!skip_probe_extras(lexer, line_start))
+      return false;
+    if (!scan_unsigned_integer(lexer))
+      return false;
+    if (line_start)
+      *line_start = false;
+    return skip_probe_extras(lexer, line_start);
+  }
+  return true;
+}
+
+// Positioned after `%`: scan an SSA operand with optional `#<digits>` result
+// selector (allowing whitespace/comments before `#<digits>`).
+static bool scan_ssa_use_item(TSLexer *lexer, bool *line_start, int *angles) {
+  if (line_start)
+    *line_start = false;
+  if (!scan_ssa_base_id(lexer))
+    return false;
+  if (!skip_probe_extras(lexer, line_start))
+    return false;
+  if (lexer->lookahead == '#') {
+    lexer->advance(lexer, false);
+    if (line_start)
+      *line_start = false;
+    if (!is_digit(lexer->lookahead)) {
+      if (angles)
+        scan_dialect_envelope_tail(lexer, angles);
+      return false;
+    }
+    do {
+      lexer->advance(lexer, false);
+    } while (is_digit(lexer->lookahead));
+    return skip_probe_extras(lexer, line_start);
+  }
+  return true;
+}
+
+// At `%`: emit only `%` when lookahead matches `%id (: <uint>)? (, ...)* =
+// <op-name-start>` (distinguishes op result lists from custom-body `%i = %lb`).
 static bool scan_op_result_sigil(TSLexer *lexer, bool mark, bool *line_start,
                                  int *angles) {
   lexer->advance(lexer, false);
   if (mark)
     lexer->mark_end(lexer);
-  if (!scan_probe_suffix_id(lexer, line_start, angles)) {
+  if (!scan_op_result_item(lexer, line_start, angles)) {
     return false;
   }
 
   for (;;) {
-    if (line_start)
-      *line_start = false;
-    if (!skip_probe_extras(lexer, line_start)) {
-      return false;
-    }
     if (lexer->lookahead == '=') {
       lexer->advance(lexer, false);
       if (line_start)
@@ -880,16 +1017,155 @@ static bool scan_op_result_sigil(TSLexer *lexer, bool mark, bool *line_start,
       return false;
     }
     lexer->advance(lexer, false);
-    if (!scan_probe_suffix_id(lexer, line_start, angles)) {
+    if (!scan_op_result_item(lexer, line_start, angles)) {
       return false;
     }
   }
 }
 
+static void add_delimiter_depths(int *braces, int *parens, int *brackets,
+                                 int *angles, int local_braces,
+                                 int local_parens, int local_brackets,
+                                 int local_angles) {
+  if (braces)
+    *braces += local_braces;
+  if (parens)
+    *parens += local_parens;
+  if (brackets)
+    *brackets += local_brackets;
+  if (angles)
+    *angles += local_angles;
+}
+
+// Positioned inside `<...>` of a candidate generic-op property after validating
+// its starting token: scan to the matching `>` and confirm a generic-op
+// continuation (`:`, `(`, or `{`) follows. Propagate remaining delimiter depths
+// back to `scan_fallback_brace_tail` on early failure.
+static bool scan_generic_property_tail(TSLexer *lexer, bool *line_start,
+                                       int *braces, int *parens, int *brackets,
+                                       int *angles) {
+  int local_angles = 1, local_braces = 0, local_parens = 0, local_brackets = 0;
+  bool in_string = false;
+
+  while (lexer->lookahead != '\0') {
+    int32_t c = lexer->lookahead;
+    if (in_string) {
+      if (c == '\n' || c == '\f' || c == '\v') {
+        add_delimiter_depths(braces, parens, brackets, angles, local_braces,
+                             local_parens, local_brackets, local_angles);
+        return false;
+      }
+      lexer->advance(lexer, false);
+      if (line_start)
+        *line_start = false;
+      if (c == '\\') {
+        if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
+            lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
+            lexer->lookahead == '\v') {
+          add_delimiter_depths(braces, parens, brackets, angles, local_braces,
+                               local_parens, local_brackets, local_angles);
+          return false;
+        }
+        lexer->advance(lexer, false);
+      } else if (c == '"') {
+        in_string = false;
+      }
+      continue;
+    }
+    if (c == '\n' || c == '\r') {
+      if (line_start)
+        *line_start = true;
+      lexer->advance(lexer, false);
+      continue;
+    }
+    if (is_inline_space(c)) {
+      lexer->advance(lexer, false);
+      continue;
+    }
+    if (c == '/') {
+      lexer->advance(lexer, false);
+      if (lexer->lookahead == '/') {
+        while (lexer->lookahead != '\0' && lexer->lookahead != '\n' &&
+               lexer->lookahead != '\r')
+          lexer->advance(lexer, false);
+      } else if (line_start) {
+        *line_start = false;
+      }
+      continue;
+    }
+    if (c == '}' && local_braces == 0) {
+      add_delimiter_depths(braces, parens, brackets, angles, local_braces,
+                           local_parens, local_brackets, local_angles);
+      return false;
+    }
+    if (line_start)
+      *line_start = false;
+    if (c == '"') {
+      in_string = true;
+      lexer->advance(lexer, false);
+      continue;
+    }
+    if (c == '-') {
+      lexer->advance(lexer, false);
+      if (lexer->lookahead == '>') {
+        lexer->advance(lexer, false);
+      }
+      continue;
+    }
+    if (c == '{')
+      local_braces++;
+    else if (c == '}')
+      local_braces--;
+    else if (c == '(')
+      local_parens++;
+    else if (c == ')' && local_parens > 0)
+      local_parens--;
+    else if (c == '[')
+      local_brackets++;
+    else if (c == ']' && local_brackets > 0)
+      local_brackets--;
+    else if (c == '<') {
+      lexer->advance(lexer, false);
+      if (lexer->lookahead == '=') {
+        lexer->advance(lexer, false);
+      } else {
+        local_angles++;
+      }
+      continue;
+    } else if (c == '>') {
+      lexer->advance(lexer, false);
+      if (lexer->lookahead == '=') {
+        lexer->advance(lexer, false);
+        continue;
+      }
+      if (local_angles > 0) {
+        local_angles--;
+        if (local_angles == 0) {
+          if (local_braces == 0 && local_parens == 0 && local_brackets == 0) {
+            if (!skip_probe_extras(lexer, line_start))
+              return false;
+            return lexer->lookahead == ':' || lexer->lookahead == '(' ||
+                   lexer->lookahead == '{';
+          }
+          add_delimiter_depths(braces, parens, brackets, angles, local_braces,
+                               local_parens, local_brackets, local_angles);
+          return false;
+        }
+      }
+      continue;
+    }
+    lexer->advance(lexer, false);
+  }
+  add_delimiter_depths(braces, parens, brackets, angles, local_braces,
+                       local_parens, local_brackets, local_angles);
+  return false;
+}
+
 // At `"`: emit only `"` when lookahead matches `"..." (%id (, %id)*)?` followed
-// by a generic-op continuation (`:`, `[`, `<{`, `(`, or `{`).
+// by a generic-op continuation (`:`, `[`, `<properties>`, `(`, or `{`).
 static bool scan_generic_op_quote(TSLexer *lexer, bool mark, bool *line_start,
-                                  int *parens, int *angles) {
+                                  int *braces, int *parens, int *brackets,
+                                  int *angles) {
   lexer->advance(lexer, false);
   if (mark)
     lexer->mark_end(lexer);
@@ -898,7 +1174,6 @@ static bool scan_generic_op_quote(TSLexer *lexer, bool mark, bool *line_start,
     switch (lexer->lookahead) {
     case '\0':
     case '\n':
-    case '\r':
     case '\f':
     case '\v':
       return false;
@@ -907,7 +1182,8 @@ static bool scan_generic_op_quote(TSLexer *lexer, bool mark, bool *line_start,
       // validity.
       lexer->advance(lexer, false);
       if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-          lexer->lookahead == '\r') {
+          lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
+          lexer->lookahead == '\v') {
         return false;
       }
       lexer->advance(lexer, false);
@@ -937,12 +1213,7 @@ static bool scan_generic_op_quote(TSLexer *lexer, bool mark, bool *line_start,
   if (lexer->lookahead == '%') {
     for (;;) {
       lexer->advance(lexer, false);
-      if (!scan_probe_suffix_id(lexer, line_start, angles)) {
-        return false;
-      }
-      if (line_start)
-        *line_start = false;
-      if (!skip_probe_extras(lexer, line_start)) {
+      if (!scan_ssa_use_item(lexer, line_start, angles)) {
         return false;
       }
       if (lexer->lookahead != ',') {
@@ -987,11 +1258,38 @@ static bool scan_generic_op_quote(TSLexer *lexer, bool mark, bool *line_start,
         (*angles)++;
       return false;
     }
-    bool properties = lexer->lookahead == '{';
-    if (angles && scan_angle_tail(lexer, line_start)) {
-      (*angles)++;
+    int32_t c = lexer->lookahead;
+    if (c == '-') {
+      lexer->advance(lexer, false);
+      if (line_start)
+        *line_start = false;
+      bool is_neg_num = is_digit(lexer->lookahead);
+      if (!is_neg_num && skip_probe_extras(lexer, line_start)) {
+        is_neg_num = is_digit(lexer->lookahead);
+      }
+      if (!is_neg_num) {
+        return false;
+      }
+      return scan_generic_property_tail(lexer, line_start, braces, parens,
+                                        brackets, angles);
     }
-    return properties;
+    bool properties = c == '{' || c == '#' || c == '[' || c == '"' ||
+                      c == '@' || c == '!' || c == '(' || is_digit(c);
+    if (!properties &&
+        ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_')) {
+      char word[32];
+      bool dotted = scan_body_word(lexer, word);
+      if (line_start)
+        *line_start = false;
+      properties = !dotted && is_generic_property_keyword(word);
+    }
+    if (!properties) {
+      if (angles)
+        (*angles)++;
+      return false;
+    }
+    return scan_generic_property_tail(lexer, line_start, braces, parens,
+                                      brackets, angles);
   }
   default:
     return false;
@@ -1058,9 +1356,6 @@ static bool scan_pretty_dialect_fallback(TSLexer *lexer) {
     return true;
   case '+':
     lexer->advance(lexer, false);
-    if (is_digit(lexer->lookahead)) {
-      return false;
-    }
     lexer->mark_end(lexer);
     lexer->result_symbol = PRETTY_DIALECT_FALLBACK;
     return true;
@@ -1110,6 +1405,28 @@ static bool scan_pretty_dialect_symbol_ref_coloncolon(TSLexer *lexer) {
   return false;
 }
 
+// At `c`: emit only `complex` when followed (after optional whitespace/comments)
+// by `<`, so `complex // note\n<f32>` keeps real `comment` and `<` tokens while
+// bare `complex` (e.g. `irdl.operands(complex: %0)`) stays a `bare_id`.
+static bool scan_complex_type_keyword(TSLexer *lexer) {
+  static const char kw[] = "complex";
+  for (size_t i = 0; i < sizeof(kw) - 1; i++) {
+    if (lexer->lookahead != kw[i]) {
+      return false;
+    }
+    lexer->advance(lexer, false);
+  }
+  lexer->mark_end(lexer);
+  if (!skip_label_extras(lexer)) {
+    return false;
+  }
+  if (lexer->lookahead == '<') {
+    lexer->result_symbol = COMPLEX_TYPE_KEYWORD;
+    return true;
+  }
+  return false;
+}
+
 bool tree_sitter_mlir_external_scanner_scan(void *payload, TSLexer *lexer,
                                             const bool *valid_symbols) {
   (void)payload;
@@ -1137,6 +1454,13 @@ bool tree_sitter_mlir_external_scanner_scan(void *payload, TSLexer *lexer,
   // Unused sentinel token is valid exclusively during tree-sitter error
   // recovery.
   bool recovering = valid_symbols[ERROR_SENTINEL];
+
+  // Check `complex` before `PRETTY_DIALECT_FALLBACK` (which returns false on
+  // ASCII letters) so `complex<...>` works inside pretty-dialect bodies too.
+  if (!recovering && valid_symbols[COMPLEX_TYPE_KEYWORD] &&
+      lexer->lookahead == 'c') {
+    return scan_complex_type_keyword(lexer);
+  }
 
   // Only pretty-dialect external tokens are valid here; check `::` before
   // `PRETTY_DIALECT_FALLBACK` (which always yields on `:`).
@@ -1245,7 +1569,7 @@ bool tree_sitter_mlir_external_scanner_scan(void *payload, TSLexer *lexer,
 
   if (lexer->lookahead == '"') {
     if (valid_symbols[GENERIC_OP_QUOTE] && at_line_start &&
-        scan_generic_op_quote(lexer, true, NULL, NULL, NULL)) {
+        scan_generic_op_quote(lexer, true, NULL, NULL, NULL, NULL, NULL)) {
       lexer->result_symbol = GENERIC_OP_QUOTE;
       return true;
     }

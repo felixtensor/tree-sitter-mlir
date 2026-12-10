@@ -3053,3 +3053,159 @@ Pretty dialect body CST preserves ellipsis dots
 0:25 - 0:26               "."
 0:26 - 0:27               ")"
 0:27 - 0:28               ">"
+
+================================================================================
+Function type alias definition and generic operation reference
+================================================================================
+!F = () -> ()
+!G = (i32) -> (f32, i1)
+"test.op"() : !F
+"test.op"(%0) : !G
+--------------------------------------------------------------------------------
+
+(toplevel
+  (type_alias_def
+    (function_type))
+  (type_alias_def
+    (function_type
+      (type
+        (builtin_type
+          (integer_type)))
+      (type
+        (builtin_type
+          (float_type)))
+      (type
+        (builtin_type
+          (integer_type)))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (type
+        (type_alias))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (value_use)
+      (type
+        (type_alias)))))
+
+================================================================================
+Extended type alias spellings and pretty dialect numeric or punctuation suffixes
+================================================================================
+!0 = i32
+!$a = f32
+!t-1 = !odd.0
+!t-2 = !odd.$a
+!t-3 = !odd.-a
+!t-4 = !test.ty<!0, !$a, !t-1>
+"test.op"() : () -> (!0, !$a, !t-1, !t-2, !t-3, !t-4)
+--------------------------------------------------------------------------------
+
+(toplevel
+  (type_alias_def
+    (type
+      (builtin_type
+        (integer_type))))
+  (type_alias_def
+    (type
+      (builtin_type
+        (float_type))))
+  (type_alias_def
+    (type
+      (dialect_type
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)))))
+  (type_alias_def
+    (type
+      (dialect_type
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)))))
+  (type_alias_def
+    (type
+      (dialect_type
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)))))
+  (type_alias_def
+    (type
+      (dialect_type
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)
+          (pretty_dialect_item_body
+            (type
+              (type_alias))
+            (type
+              (type_alias))
+            (type
+              (type_alias)))))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (function_type
+        (type
+          (type_alias))
+        (type
+          (type_alias))
+        (type
+          (type_alias))
+        (type
+          (type_alias))
+        (type
+          (type_alias))
+        (type
+          (type_alias))))))
+
+================================================================================
+Complex type allows whitespace and comments before angle bracket
+================================================================================
+!c0 = complex <f32>
+!c1 = complex // spacing with < inside comment
+  <i32>
+!z = tensor<0xf32>
+--------------------------------------------------------------------------------
+
+(toplevel
+  (type_alias_def
+    (type
+      (builtin_type
+        (complex_type
+          (float_type)))))
+  (type_alias_def
+    (type
+      (builtin_type
+        (complex_type
+          (comment)
+          (integer_type)))))
+  (type_alias_def
+    (type
+      (builtin_type
+        (tensor_type
+          (dim_list
+            (dimension_size)
+            (type
+              (builtin_type
+                (float_type)))))))))
+
+================================================================================
+Ranked tensor rejects dimension list without element type
+:error
+================================================================================
+!bad = tensor<4x4>
+--------------------------------------------------------------------------------
+
+================================================================================
+Ranked memref rejects dimension list without element type
+:error
+================================================================================
+!bad = memref<4x4>
+--------------------------------------------------------------------------------
+
+================================================================================
+Incomplete complex comment terminates without hanging
+:error
+================================================================================
+!c = complex // eof
+--------------------------------------------------------------------------------

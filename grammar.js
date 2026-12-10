@@ -2,8 +2,44 @@
 // @ts-check
 
 // ---------------------------------------------------------------------------
-// Grammar DSL helpers (pure expansion; keep generated grammar.json flat)
+// Precedence tiers
 // ---------------------------------------------------------------------------
+const PREC = {
+  // Dotted Tier-1 ops (func.func, llvm.func, builtin.module, affine.for,
+  // pdl_interp.record_match), _dotted_op_name, and _bare_op_name > bare_id
+  // (exact literals beat _dotted_op_name while longer names stay _dotted_op_name).
+  OP_NAME: 10,
+  // `x` dimension separator inside dialect/custom dimension lists.
+  DIM_SEP: 10,
+  // Builtin primitive types (i32, f32, index, none, token) > bare_id.
+  BUILTIN_TYPE: 5,
+  // Tier-1 custom operations > Tier-2 fallback; $.type in custom bodies > other
+  // elements; attribute/symbol/dense_resource tokens inside pretty-dialect bodies.
+  HIGH: 2,
+  // Local static tie-breaks (opaque/memref/vector/tuple/dotted keys/complex/etc.).
+  PREFERRED: 1,
+  // Low-priority catch-all tokens (external resources, standalone `.`).
+  FALLBACK: -1,
+};
+
+const AFFINE_PREC = {
+  UNARY: 4,
+  MUL: 3,
+  ADD: 2,
+  CMP: 1,
+};
+
+// ---------------------------------------------------------------------------
+// Lexical building blocks & DSL helpers (pure JS expansion; grammar.json flat)
+// ---------------------------------------------------------------------------
+const UNSIGNED_INT = choice(repeat1(/[0-9]/), seq('0x', repeat1(/[0-9a-fA-F]/)));
+const UNSIGNED_FLOAT = seq(
+  repeat1(/[0-9]/), '.', repeat(/[0-9]/),
+  optional(seq(/[eE]/, optional(/[-+]/), repeat1(/[0-9]/))),
+);
+const DIALECT_NS_PATTERN = seq(/[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$]/));
+const BARE_ID_PATTERN = seq(/[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.]/));
+const SUFFIX_ID_TAIL = repeat1(/[a-zA-Z0-9_$.-]/);
 
 // prettier-ignore
 /** @param {RuleOrLiteral} rule */
@@ -17,9 +53,19 @@ const commaSep = rule => optional(commaSep1(rule));
 // prettier-ignore
 const stringContent = $ => choice(
   // Beat `$.comment` so `//` inside a string does not lex as a comment.
-  token(prec(1, /[^\\"\n\f\v\r]+/)),
+  // Allow raw CR (`\r`, 0x0D) like `mlir::Lexer::lexString`; reject LF/FF/VT.
+  token.immediate(prec(PREC.PREFERRED, /[^\\"\n\f\v]+/)),
   $.escape_sequence,
   $.invalid_escape,
+);
+
+// prettier-ignore
+const quotedString = ($, open) => seq(open, repeat(stringContent($)), token.immediate('"'));
+
+// prettier-ignore
+const attrEntry = ($, keyRule) => seq(
+  field('key', keyRule),
+  optional(seq('=', field('value', $.attribute_value))),
 );
 
 // Delimited custom-body group helpers (pure expansion into unified hidden rules
@@ -66,7 +112,7 @@ export default grammar({
   extras: $ => [/[\s\x00]/, $.comment],
 
   externals: $ => [
-    $._caret_id,
+    $.caret_id,
     $._block_label_id,
     $._custom_body_dimension_separator,
     $._op_result_sigil,
@@ -82,6 +128,7 @@ export default grammar({
     $._custom_body_module_keyword,
     $._pretty_dialect_fallback,
     $._pretty_dialect_symbol_ref_coloncolon,
+    $._complex_type_keyword,
   ],
 
   // All 13 conflicts are load-bearing; full rationale in docs/ARCHITECTURE.md.
@@ -120,11 +167,6 @@ export default grammar({
     $._pretty_dialect_keyword_content, $._pretty_dialect_punctuation_content,
   ],
 
-  // Precedence tiers:
-  //   20 — Tier-1 op keywords (func.func, llvm.func, module, builtin.module) > _dotted_op_name
-  //   10 — Tier-2 _dotted_op_name / _bare_op_name > bare_id (terminates prior custom body)
-  //    5 — Builtin primitive types (i32, f32, index, none, token) > bare_id
-  //    2 — $.type inside _custom_body_element > other body elements
   rules: {
     // =========================================================================
     // Top level
@@ -137,33 +179,33 @@ export default grammar({
     _external_resource_content: $ => choice(
       $.string_literal,
       // YAML-like metadata; keep loose so keys like `dense_resource_test_2xi32` stay intact.
-      token(prec(-1, /[^#"\/]+/)),
+      token(prec(PREC.FALLBACK, /[^#"\/]+/)),
       '#', '/',
     ),
 
     // =========================================================================
     // Literals
     // =========================================================================
-    _digit: $ => /[0-9]/,
-    integer_literal: $ => choice($._decimal_literal, $._hexadecimal_literal),
-    _decimal_literal: $ => token(seq(optional(/[-+]/), repeat1(/[0-9]/))),
-    _unsigned_decimal_literal: $ => token(repeat1(/[0-9]/)),
-    _unsigned_integer_literal: $ => choice($._unsigned_decimal_literal, $._hexadecimal_literal),
-    _hexadecimal_literal: $ => token(seq('0x', repeat1(/[0-9a-fA-F]/))),
-    float_literal: $ => token(seq(
-      optional(/[-+]/), repeat1(/[0-9]/), '.', repeat(/[0-9]/),
-      optional(seq(/[eE]/, optional(/[-+]/), repeat1(/[0-9]/))),
-    )),
-    string_literal: $ => seq('"', repeat(stringContent($)), '"'),
-    _generic_op_name: $ => seq(alias($._generic_op_quote, '"'), repeat(stringContent($)), '"'),
-    escape_sequence: $ => token(seq('\\', choice(/[nt"\\]/, /[0-9a-fA-F]{2}/))),
-    invalid_escape: $ => token(seq('\\', /[^\n\f\v\r]/)),
+    integer_literal: $ => token(seq(optional('-'), UNSIGNED_INT)),
+    _unsigned_integer_literal: $ => token(UNSIGNED_INT),
+    // Separate hidden rules so `alias(...)` emits a single node spanning `- 1` / `- 1.0`.
+    _spaced_negative_integer: $ => seq('-', $._unsigned_integer_literal),
+    _signed_integer_literal: $ => choice($.integer_literal, alias($._spaced_negative_integer, $.integer_literal)),
+    float_literal: $ => token(seq(optional('-'), UNSIGNED_FLOAT)),
+    _unsigned_float_literal: $ => token(UNSIGNED_FLOAT),
+    _spaced_negative_float: $ => seq('-', $._unsigned_float_literal),
+    _signed_float_literal: $ => choice($.float_literal, alias($._spaced_negative_float, $.float_literal)),
+    string_literal: $ => quotedString($, '"'),
+    _immediate_string_literal: $ => quotedString($, token.immediate('"')),
+    _generic_op_name: $ => quotedString($, alias($._generic_op_quote, '"')),
+    escape_sequence: $ => token.immediate(seq('\\', choice(/[nt"\\]/, /[0-9a-fA-F]{2}/))),
+    invalid_escape: $ => token.immediate(seq('\\', /[^\n\f\v\r]/)),
     bool_literal: $ => token(choice('true', 'false')),
     unit_literal: $ => token('unit'),
     uninitialized_literal: $ => token('uninitialized'),
     complex_literal: $ => seq(
-      '(', choice($.integer_literal, $.float_literal, $.bool_literal),
-      ',', choice($.integer_literal, $.float_literal, $.bool_literal), ')',
+      '(', choice($._signed_integer_literal, $._signed_float_literal, $.bool_literal),
+      ',', choice($._signed_integer_literal, $._signed_float_literal, $.bool_literal), ')',
     ),
     tensor_literal: $ => seq(
       choice($._dense_keyword, $._sparse_keyword), '<',
@@ -176,29 +218,45 @@ export default grammar({
       $.integer_literal, $.float_literal, $.string_literal, $.bool_literal,
       $.tensor_literal, $.array_literal, $.unit_literal, $.uninitialized_literal,
     ),
+    _strict_literal: $ => choice(
+      $._signed_integer_literal, $._signed_float_literal, $.string_literal, $.bool_literal,
+      $.tensor_literal, $.array_literal, $.unit_literal, $.uninitialized_literal,
+    ),
 
     nested_idx_list: $ => seq(
-      '[', optional(choice($.nested_idx_list, $._idx_list)),
-      repeat(seq(',', $.nested_idx_list)), ']',
+      '[', optional(choice(commaSep1($.nested_idx_list), $._idx_list)), ']',
     ),
     _idx_list: $ => prec.right(commaSep1($._primitive_element)),
     _primitive_element: $ => seq($._primitive_idx_literal, optional(seq(':', $.type))),
     _primitive_idx_literal: $ => choice(
-      $.integer_literal, $.float_literal, $.bool_literal, $.complex_literal, $.string_literal,
+      $._signed_integer_literal, $._signed_float_literal, $.bool_literal, $.complex_literal, $.string_literal,
     ),
 
     // =========================================================================
     // Identifiers
     // =========================================================================
-    bare_id: $ => token(seq(/[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.]/))),
-    _alias_or_dialect_id: $ => token(seq(/[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$]/))),
-    bare_id_list: $ => commaSep1($.bare_id),
-    value_use: $ => seq('%', $._suffix_id),
-    _suffix_id: $ => token(seq(
-      choice(repeat1(/[0-9]/), seq(/[a-zA-Z_$.-]/, repeat(/[a-zA-Z0-9_$.-]/))),
-      optional(seq(choice(':', '#'), repeat1(/[0-9]/))),
+    bare_id: $ => token(BARE_ID_PATTERN),
+    _dialect_or_bare_alias_id: $ => token.immediate(DIALECT_NS_PATTERN),
+    // Extended alias spellings (numeric `#0`, `$`/`-` lead `#$a`, or hyphenated `!t-1`)
+    // stay lexically disjoint from `dialect_namespace` (`[a-zA-Z_][a-zA-Z0-9_$]*`).
+    _extended_alias_id: $ => token.immediate(choice(
+      repeat1(/[0-9]/),
+      seq(/[\$-]/, repeat(/[a-zA-Z0-9_\$-]/)),
+      seq(DIALECT_NS_PATTERN, '-', repeat(/[a-zA-Z0-9_\$-]/)),
     )),
-    symbol_ref_id: $ => seq('@', choice($._suffix_id, $.string_literal), optional(seq('::', $.symbol_ref_id))),
+    _alias_id: $ => choice($._dialect_or_bare_alias_id, $._extended_alias_id),
+    value_use: $ => seq('%', $._ssa_base_id, optional($._ssa_result_number)),
+    _ssa_base_id: $ => token.immediate(choice(
+      repeat1(/[0-9]/),
+      seq(/[a-zA-Z_$.-]/, repeat(/[a-zA-Z0-9_$.-]/)),
+    )),
+    _ssa_result_number: $ => token(seq('#', repeat1(/[0-9]/))),
+    _symbol_bare_id: $ => token.immediate(BARE_ID_PATTERN),
+    symbol_ref_id: $ => seq(
+      '@',
+      choice($._symbol_bare_id, alias($._immediate_string_literal, $.string_literal)),
+      optional(seq('::', $.symbol_ref_id)),
+    ),
     _value_use_list: $ => commaSep1($.value_use),
 
     // =========================================================================
@@ -216,11 +274,16 @@ export default grammar({
       choice(alias($._generic_op_name, $.string_literal), $.string_literal),
       $._value_use_list_parens,
       optional($._successor_list),
-      optional($.properties),
+      optional(choice($.properties, alias($._generic_attribute_properties, $.properties))),
       optional($._region_list),
-      optional($.attribute),
-      ':', $.function_type,
+      optional(alias($._generic_op_attributes, $.attribute)),
+      ':', choice($.function_type, alias($._type_alias_as_type, $.type)),
     ),
+    // Single-child wrappers preserve the inner named node under `alias(...)`
+    // (e.g. `(attribute (dictionary_attribute ...))`, `(type (type_alias))`).
+    _generic_op_attributes: $ => $.dictionary_attribute,
+    _type_alias_as_type: $ => $.type_alias,
+    _generic_successor: $ => $.caret_id,
 
     // Keep `,` and `=` outside `lhs` so field queries return only `op_result`.
     _op_result_list: $ => seq(field('lhs', $.op_result), repeat(seq(',', field('lhs', $.op_result))), '='),
@@ -228,16 +291,17 @@ export default grammar({
     // preceding custom body stops; both paths emit `value_use`.
     op_result: $ => seq(
       choice(alias($._op_result_value, $.value_use), $.value_use),
-      optional(seq(':', $.integer_literal)),
+      optional(seq(':', alias($._unsigned_integer_literal, $.integer_literal))),
     ),
-    _op_result_value: $ => seq(alias($._op_result_sigil, '%'), $._suffix_id),
-    _successor_list: $ => seq('[', $.successor, repeat(seq(',', $.successor)), ']'),
+    _op_result_value: $ => seq(alias($._op_result_sigil, '%'), $._ssa_base_id, optional($._ssa_result_number)),
+    _successor_list: $ => seq('[', commaSep1(alias($._generic_successor, $.successor)), ']'),
     successor: $ => prec.right(seq($.caret_id, optional($._value_arg_list))),
-    _region_list: $ => seq('(', $.region, repeat(seq(',', $.region)), ')'),
-    properties: $ => seq('<', '{', optional($.attribute_entry), repeat(seq(',', $.attribute_entry)), '}', '>'),
+    _region_list: $ => seq('(', commaSep1($.region), ')'),
+    properties: $ => seq('<', '{', commaSep($.attribute_entry), '}', '>'),
+    _generic_attribute_properties: $ => seq('<', alias($._non_dict_attribute_value, $.attribute_value), '>'),
     // Custom prop-dict `<key = value>` form (separate from generic `<{...}>`); aliased to `properties`.
     _keyed_properties: $ => seq('<', commaSep($.attribute_entry), '>'),
-    dictionary_attribute: $ => seq('{', optional($.attribute_entry), repeat(seq(',', $.attribute_entry)), '}'),
+    dictionary_attribute: $ => seq('{', commaSep($.attribute_entry), '}'),
 
     // Source locations (LangRef)
     trailing_location: $ => seq(token('loc'), '(', $.location, ')'),
@@ -249,7 +313,7 @@ export default grammar({
     callsite_location: $ => seq(token('callsite'), '(', $.location, token('at'), $.location, ')'),
     fused_location: $ => seq(
       token('fused'), optional(seq('<', $.attribute_value, '>')),
-      '[', $.location, repeat(seq(',', $.location)), ']',
+      '[', commaSep($.location), ']',
     ),
     // Shared prefix for name-location (`"name"(loc)`) and filelinecol (`"file":l:c`).
     _string_location: $ => seq($.string_literal, optional(choice($._filelinecol_suffix, seq('(', $.location, ')')))),
@@ -266,9 +330,9 @@ export default grammar({
     // =========================================================================
     custom_operation: $ => choice($._tier1_custom_operation, $._tier2_custom_operation),
     _tier1_custom_operation: $ => choice(
-      prec(2, $.func_operation),
-      prec(2, $.module_operation),
-      prec(2, $._affine_for_operation),
+      prec(PREC.HIGH, $.func_operation),
+      prec(PREC.HIGH, $.module_operation),
+      prec(PREC.HIGH, $._affine_for_operation),
     ),
     _tier2_custom_operation: $ => choice(
       $._pdl_interp_record_match_operation,
@@ -276,10 +340,12 @@ export default grammar({
       $._generic_custom_operation,
     ),
 
-    // Tier 1: func.func / llvm.func (prec 20 beats _dotted_op_name)
+    // Tier 1: func.func / llvm.func (same lexical prec as _dotted_op_name so
+    // exact literal matches beat the regex while longer names like `func.func_ext`
+    // stay `_dotted_op_name` via longest match)
     func_operation: $ => prec.right(choice(
       seq(
-        field('name', token(prec(20, 'func.func'))),
+        field('name', token(prec(PREC.OP_NAME, 'func.func'))),
         field('visibility', optional(choice('public', 'private', 'nested'))),
         field('sym_name', $.symbol_ref_id),
         field('arguments', $.func_arg_list),
@@ -289,7 +355,7 @@ export default grammar({
         field('body', optional($.region)),
       ),
       seq(
-        field('name', token(prec(20, 'llvm.func'))),
+        field('name', token(prec(PREC.OP_NAME, 'llvm.func'))),
         // Broad specifier list (linkage, visibility, unnamed_addr, ~50 CConvs); `@sym` terminates.
         repeat(field('specifier', alias($.bare_id, $.function_specifier))),
         field('sym_name', $.symbol_ref_id),
@@ -306,9 +372,10 @@ export default grammar({
     vscale_range: $ => seq('vscale_range', '(', $.integer_literal, ',', $.integer_literal, ')'),
     comdat: $ => seq('comdat', '(', $.symbol_ref_id, ')'),
 
-    // Tier 1: module / builtin.module
+    // Tier 1: module / builtin.module (plain `'module'` beats `bare_id` on exact
+    // match while keeping `module_ext` / `module_ext.run` intact)
     module_operation: $ => prec.right(seq(
-      field('name', choice(token(prec(20, 'builtin.module')), token(prec(20, 'module')))),
+      field('name', choice(token(prec(PREC.OP_NAME, 'builtin.module')), 'module')),
       field('sym_name', optional($.symbol_ref_id)),
       field('properties', optional(choice($.properties, alias($._keyed_properties, $.properties)))),
       // Keep `"attributes"` unfielded so `attributes` labels only the attribute.
@@ -319,7 +386,7 @@ export default grammar({
     // Captures induction-variable `loc(...)` before `=` so it doesn't consume
     // the operation's own trailing location slot.
     _affine_for_operation: $ => prec.right(seq(
-      field('name', alias(token(prec(20, 'affine.for')), $.custom_op_name)),
+      field('name', alias(token(prec(PREC.OP_NAME, 'affine.for')), $.custom_op_name)),
       $.value_use,
       optional(field('induction_location', $.trailing_location)),
       repeat($._custom_body_element),
@@ -327,7 +394,7 @@ export default grammar({
 
     // Keeps `loc([%v, ...])` inside the op body instead of the trailing location slot.
     _pdl_interp_record_match_operation: $ => prec.dynamic(-1, prec.right(seq(
-      field('name', alias(token(prec(20, 'pdl_interp.record_match')), $.custom_op_name)),
+      field('name', alias(token(prec(PREC.OP_NAME, 'pdl_interp.record_match')), $.custom_op_name)),
       repeat($._custom_body_element),
       $._custom_body_location_list,
       repeat($._custom_body_element),
@@ -345,20 +412,20 @@ export default grammar({
       repeat($._custom_body_element),
     ))),
 
-    // Dotted and bare op names (prec 10) beat `bare_id` to terminate the prior body.
+    // Dotted and bare op names beat `bare_id` to terminate the prior body.
     // `bare_id` supports default-dialect ops only where no custom body can continue
     // (e.g. region/block start or after `=`).
     custom_op_name: $ => choice(
       $._dotted_op_name, $._bare_op_name, $.bare_id, $._recovery_dotted_op_name,
     ),
-    _dotted_op_name: $ => token(prec(10, seq(
-      /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$]/),
-      repeat1(seq('.', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.]/))),
+    _dotted_op_name: $ => token(prec(PREC.OP_NAME, seq(
+      DIALECT_NS_PATTERN,
+      repeat1(seq('.', BARE_ID_PATTERN)),
     ))),
     // Spec-sanctioned no-prefix aliases only. `constant` is omitted so global
     // modifiers stay inside `memref.global` / `llvm.mlir.global` (`%c = constant`
     // and region-start `constant` still parse via `bare_id`).
-    _bare_op_name: $ => token(prec(10, choice(
+    _bare_op_name: $ => token(prec(PREC.OP_NAME, choice(
       'return', 'call', 'call_indirect', 'unrealized_conversion_cast',
     ))),
 
@@ -380,7 +447,7 @@ export default grammar({
       $._custom_body_punctuation,
     ),
     _custom_body_reference_element: $ => choice($.value_use, $.symbol_ref_id, $.successor),
-    _custom_body_type_element: $ => prec(2, $.type),
+    _custom_body_type_element: $ => prec(PREC.HIGH, $.type),
 
     _custom_body_attribute_or_braced_element: $ => choice(
       $.attribute,
@@ -392,15 +459,22 @@ export default grammar({
       $._custom_body_enum_brace_group,
     ),
 
-    // `{a.b = ...}`: dotted key lexes as `_dotted_op_name`, which only `region`
-    // accepts. Requiring `=` keeps `{ scf.yield }` a region; prec 1 settles statically.
+    // `{a.b = ...}` or `{a.b, c = ...}`: dotted key lexes as `_dotted_op_name`,
+    // which `region` otherwise claims. Requiring `=` or a `,`-separated entry
+    // keeps `{ scf.yield }` a region; prec 1 settles statically.
     _custom_body_dotted_key_attribute: $ => alias($._custom_body_dotted_key_dictionary, $.dictionary_attribute),
     _custom_body_dotted_key_dictionary: $ => seq(
-      '{', alias($._custom_body_dotted_key_entry, $.attribute_entry), repeat(seq(',', $.attribute_entry)), '}',
+      '{',
+      choice(
+        seq(alias($._custom_body_dotted_key_entry, $.attribute_entry), repeat(seq(',', $.attribute_entry))),
+        seq(alias($._custom_body_dotted_unit_key_entry, $.attribute_entry), repeat1(seq(',', $.attribute_entry))),
+      ),
+      '}',
     ),
-    _custom_body_dotted_key_entry: $ => prec(1, seq(
+    _custom_body_dotted_key_entry: $ => prec(PREC.PREFERRED, seq(
       field('key', alias($._dotted_op_name, $.bare_id)), '=', field('value', $.attribute_value),
     )),
+    _custom_body_dotted_unit_key_entry: $ => prec(PREC.PREFERRED, field('key', alias($._dotted_op_name, $.bare_id))),
 
     // Unit-key arg attribute immediately after a type inside `(...)`, e.g.
     // `(%arg0: !transform.any_op {transform.readonly})`. Dynamic +1 beats region.
@@ -410,15 +484,12 @@ export default grammar({
     )),
     _custom_body_unit_key_attribute: $ => alias($._custom_body_unit_key_dictionary, $.dictionary_attribute),
     _custom_body_unit_key_dictionary: $ => seq(
-      '{',
-      alias($._custom_body_unit_key_entry, $.attribute_entry),
-      repeat(seq(',', alias($._custom_body_unit_key_entry, $.attribute_entry))),
-      '}',
+      '{', commaSep1(alias($._custom_body_unit_key_entry, $.attribute_entry)), '}',
     ),
     _custom_body_unit_key_entry: $ => choice(
-      seq(field('key', alias($._dotted_op_name, $.bare_id)), optional(seq('=', field('value', $.attribute_value)))),
-      seq(field('key', $.bare_id), optional(seq('=', field('value', $.attribute_value)))),
-      seq(field('key', $.string_literal), optional(seq('=', field('value', $.attribute_value)))),
+      attrEntry($, alias($._dotted_op_name, $.bare_id)),
+      attrEntry($, $.bare_id),
+      attrEntry($, $.string_literal),
       $.array_attribute,
     ),
 
@@ -521,8 +592,8 @@ export default grammar({
 
     _custom_body_paren_elements: $ => repeat1(choice($._custom_body_typed_arg_attr, $._nested_custom_body_element)),
     _nested_custom_body_elements: $ => repeat1($._nested_custom_body_element),
-    _custom_body_value_group: $ => seq('{', $.value_use, ':', $.type, repeat(seq(',', $.value_use, ':', $.type)), '}'),
-    _custom_body_tuple_group: $ => seq('{', $._custom_body_tuple, repeat(seq(',', $._custom_body_tuple)), '}'),
+    _custom_body_value_group: $ => seq('{', commaSep1(seq($.value_use, ':', $.type)), '}'),
+    _custom_body_tuple_group: $ => seq('{', commaSep1($._custom_body_tuple), '}'),
     _custom_body_tuple: $ => seq('(', $._value_use_list, ')'),
     _custom_body_location_attr_dict: $ => seq($.trailing_location, $.dictionary_attribute),
     _custom_body_ssa_dict: $ => seq(
@@ -540,7 +611,7 @@ export default grammar({
     _custom_body_mixed_dict_entry: $ => seq(
       $._custom_body_dict_key, '=', choice($.attribute_value, $.value_use, $._custom_body_ssa_value_array),
     ),
-    _custom_body_ssa_value_array: $ => seq('[', $.value_use, repeat(seq(',', $.value_use)), ']'),
+    _custom_body_ssa_value_array: $ => seq('[', commaSep1($.value_use), ']'),
     _custom_body_successor_marker: $ => seq('>', $.successor),
     _custom_body_module_symbol_arg: $ => seq(
       // Scanner consumes only `module` after ruling out a real module header.
@@ -586,7 +657,7 @@ export default grammar({
 
     // OpenMP mapped-from arrow (`<-`). Kept as separate `<` and `-` tokens so a
     // length-2 token cannot mis-lex negative payloads like `#smt.bv<-1>`.
-    custom_body_arrow: $ => prec(1, seq('<', '-')),
+    custom_body_arrow: $ => prec(PREC.PREFERRED, seq('<', '-')),
 
     // `trailing_location` is allowed only inside nested groups; at top level it
     // belongs to `operation.location`.
@@ -598,7 +669,6 @@ export default grammar({
     block: $ => seq($.block_label, repeat($.operation)),
     block_label: $ => seq($._block_id, optional($.block_arg_list), ':'),
     _block_id: $ => alias($._block_label_id, $.caret_id),
-    caret_id: $ => $._caret_id,
     _value_use_and_type: $ => seq(
       $.value_use,
       optional(seq(':', choice($.type, $.function_type))),
@@ -612,7 +682,7 @@ export default grammar({
     )), ')'),
     _value_use_type_list: $ => seq($._value_use_list, ':', $._type_list_no_parens),
 
-    region: $ => prec(1, seq('{', optional($.entry_block), repeat($.block), '}')),
+    region: $ => prec(PREC.PREFERRED, seq('{', optional($.entry_block), repeat($.block), '}')),
     entry_block: $ => repeat1($.operation),
 
     // =========================================================================
@@ -621,24 +691,25 @@ export default grammar({
     type: $ => choice($.type_alias, $.dialect_type, $.builtin_type),
     _type_list_no_parens: $ => prec.left(commaSep1(choice($.type, $.function_type))),
     // Prefer `function_type` over `_multi_dim_affine_expr_parens` on `() -> ()`.
-    _type_list_parens: $ => prec(1, seq('(', optional($._type_list_no_parens), ')')),
-    function_type: $ => seq(choice($.type, $._type_list_parens), $._function_return),
+    _type_list_parens: $ => prec(PREC.PREFERRED, seq('(', optional($._type_list_no_parens), ')')),
+    function_type: $ => seq($._type_list_parens, $._function_return),
     _function_return: $ => seq(token('->'), choice($.type, $._type_list_parens)),
     _type_annotation: $ => seq(':', $._type_list_no_parens),
-    _function_type_annotation: $ => seq(':', $.function_type),
-    _literal_and_type: $ => seq($._literal, optional($._type_annotation)),
+    _literal_and_type: $ => seq($._strict_literal, optional($._type_annotation)),
 
     // Type aliases
-    type_alias_def: $ => seq(choice(alias($._type_alias_sigil, '!'), '!'), $._alias_or_dialect_id, '=', $.type),
-    type_alias: $ => seq('!', $._alias_or_dialect_id),
+    type_alias_def: $ => seq(
+      choice(alias($._type_alias_sigil, '!'), '!'), $._alias_id, '=', choice($.type, $.function_type),
+    ),
+    type_alias: $ => seq('!', $._alias_id),
 
     // Dialect types & pretty dialect bodies
     dialect_type: $ => seq('!', choice($.opaque_dialect_item, $.pretty_dialect_item, $.parametric_dialect_item)),
-    dialect_namespace: $ => $._alias_or_dialect_id,
-    dialect_ident: $ => token(seq(/[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.-]/))),
-    opaque_dialect_item: $ => prec(1, seq($.dialect_namespace, token.immediate('<'), $.string_literal, '>')),
+    dialect_namespace: $ => $._dialect_or_bare_alias_id,
+    dialect_ident: $ => token.immediate(SUFFIX_ID_TAIL),
+    opaque_dialect_item: $ => prec(PREC.PREFERRED, seq($.dialect_namespace, token.immediate('<'), $.string_literal, '>')),
     pretty_dialect_item: $ => seq(
-      $.dialect_namespace, '.', $.dialect_ident,
+      $.dialect_namespace, token.immediate('.'), $.dialect_ident,
       optional(alias($._attached_dialect_item_body, $.pretty_dialect_item_body)),
     ),
     parametric_dialect_item: $ => seq(
@@ -668,24 +739,30 @@ export default grammar({
       $._pretty_dialect_body_attribute,
       alias($._pretty_dialect_body_symbol_ref, $.symbol_ref_id),
     ),
-    _pretty_dialect_value_content: $ => choice($.dialect_dim_list, $.type, prec(2, $.attribute), $._literal),
+    _pretty_dialect_value_content: $ => choice($.dialect_dim_list, $.type, prec(PREC.HIGH, $.attribute), $._literal),
     _pretty_dialect_keyword_content: $ => choice(
       $._dense_keyword, $._sparse_keyword, 'array', 'vector', 'memref', 'tuple', $.bare_id,
     ),
     _pretty_dialect_punctuation_content: $ => choice(
       ',', ':', '=', '->',
       // Low prec lets namespace `.` win while preserving standalone `.` / `...`.
-      token(prec(-1, '.')),
+      token(prec(PREC.FALLBACK, '.')),
       '(', ')', '[', ']', '{', '}', '*', '?', '@', '#',
     ),
-    _pretty_dialect_bang_body_token: $ => token(prec(1, seq('!', /[^a-zA-Z_<>]/))),
+    _pretty_dialect_bang_body_token: $ => token(prec(PREC.PREFERRED, seq('!', /[^a-zA-Z0-9_$\-<>]/))),
     _pretty_dialect_body_attribute: $ => choice(
       alias($._pretty_dialect_attribute_token, $.dialect_attribute),
       alias($._pretty_attribute_alias_token, $.attribute_alias),
     ),
-    _pretty_attribute_alias_token: $ => token(prec(2, seq('#', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$]/)))),
-    _pretty_dialect_attribute_token: $ => token(prec(2, seq(
-      '#', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$]/), '.', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.-]/),
+    _pretty_attribute_alias_token: $ => token(prec(PREC.HIGH, seq(
+      '#',
+      choice(
+        repeat1(/[0-9]/),
+        seq(/[a-zA-Z_$-]/, repeat(/[a-zA-Z0-9_$-]/)),
+      ),
+    ))),
+    _pretty_dialect_attribute_token: $ => token(prec(PREC.HIGH, seq(
+      '#', DIALECT_NS_PATTERN, '.', SUFFIX_ID_TAIL,
     ))),
     // Symbol refs (`@name`, `@"quoted"`, `@mod::@sym`) inside pretty dialect bodies.
     // Single-token `@name` and `@"` prefixes beat `bare_id` and standalone `@` while
@@ -703,17 +780,21 @@ export default grammar({
         alias($._pretty_dialect_body_symbol_ref, $.symbol_ref_id),
       )),
     ),
-    _pretty_dialect_symbol_ref_token: $ => token(prec(2, seq('@', /[a-zA-Z_]/, repeat(/[a-zA-Z0-9_$.]/)))),
-    _pretty_dialect_quoted_symbol_ref: $ => seq(token(prec(2, '@"')), repeat(stringContent($)), '"'),
+    _pretty_dialect_symbol_ref_token: $ => token(prec(PREC.HIGH, seq('@', BARE_ID_PATTERN))),
+    _pretty_dialect_quoted_symbol_ref: $ => quotedString($, token(prec(PREC.HIGH, '@"'))),
 
-    dimension_separator: $ => token(prec(10, 'x')),
+    dimension_separator: $ => token(prec(PREC.DIM_SEP, 'x')),
     // Require a leading dimension before each `x` (avoids matching `input x` or `i8x16`).
     dialect_dim_list: $ => prec.dynamic(1, seq(
       repeat1(seq($._dialect_dimension, $.dimension_separator)),
       $._dialect_dim_primitive,
     )),
     _dialect_dimension: $ => choice(alias($.integer_literal, $.dimension_size), '?', '*'),
-    _dialect_dim_primitive: $ => choice(prec(1, $.type), prec(1, $._pretty_dialect_body_type), $._dialect_dimension),
+    _dialect_dim_primitive: $ => choice(
+      prec(PREC.PREFERRED, $.type),
+      prec(PREC.PREFERRED, $._pretty_dialect_body_type),
+      $._dialect_dimension,
+    ),
     _pretty_dialect_body_type: $ => choice(
       // Bare (`array<3 x ptr>`) or parameterized (`array<3 x ptr<4>>`) dialect-local types.
       prec.right(seq(choice($.bare_id, 'array', 'vector', 'tuple'), optional($.pretty_dialect_item_body))),
@@ -726,46 +807,48 @@ export default grammar({
       $.mxi8_type, $.memref_type, $.none_type, $.token_type, $.tensor_type,
       $.vector_type, $.tuple_type, $.opaque_type,
     ),
-    integer_type: $ => token(prec(5, seq(choice('si', 'ui', 'i'), /[0-9]/, repeat(/[0-9]/)))),
-    float_type: $ => token(prec(5, choice(
+    integer_type: $ => token(prec(PREC.BUILTIN_TYPE, seq(choice('si', 'ui', 'i'), /[0-9]/, repeat(/[0-9]/)))),
+    float_type: $ => token(prec(PREC.BUILTIN_TYPE, choice(
       'f16', 'tf32', 'f32', 'f64', 'f80', 'f128', 'bf16',
       'f4E2M1FN', 'f6E2M3FN', 'f6E3M2FN',
       'f8E3M4', 'f8E4M3', 'f8E4M3FN', 'f8E4M3FNUZ', 'f8E4M3B11FNUZ',
       'f8E5M2', 'f8E5M2FNUZ', 'f8E5M3FNU', 'f8E8M0FNU',
     ))),
-    index_type: $ => token(prec(5, 'index')),
+    index_type: $ => token(prec(PREC.BUILTIN_TYPE, 'index')),
     mxi8_type: $ => 'mxi8',
-    none_type: $ => token(prec(5, 'none')),
-    token_type: $ => token(prec(5, 'token')),
-    complex_type: $ => seq($._complex_type_start, $._prim_type, '>'),
+    none_type: $ => token(prec(PREC.BUILTIN_TYPE, 'none')),
+    token_type: $ => token(prec(PREC.BUILTIN_TYPE, 'token')),
+    complex_type: $ => seq(alias($._complex_type_keyword, 'complex'), '<', $._prim_type, '>'),
     // Beats `seq('vector' | 'tuple', body)` fallback on valid builtin types.
-    _prim_type: $ => prec(1, choice(
+    _prim_type: $ => prec(PREC.PREFERRED, choice(
       $.integer_type, $.float_type, $.index_type, $.mxi8_type, $.complex_type,
       $.none_type, $.token_type, $.memref_type, $.vector_type,
       $.tensor_type, $.tuple_type, $.opaque_type, $.dialect_type, $.type_alias,
     )),
 
-    memref_type: $ => prec(1, seq(
+    memref_type: $ => prec(PREC.PREFERRED, seq(
       token('memref'), '<',
       field('dimension_list', $.dim_list),
       optional(seq(',', $.attribute_value)),
       optional(seq(',', $.attribute_value)),
       '>',
     )),
-    dim_list: $ => seq($._dim_primitive, repeat(seq('x', $._dim_primitive))),
+    // Unranked (`*x type`) or ranked (`(dim x)* type`); element type is required.
+    dim_list: $ => choice(
+      seq('*', 'x', prec(PREC.PREFERRED, $.type)),
+      seq(repeat(seq(choice($.dimension_size, '?'), 'x')), prec(PREC.PREFERRED, $.type)),
+    ),
     // `prec(1)` beats `integer_literal` inside `pretty_dialect_item_body`.
-    dimension_size: $ => token(prec(1, repeat1(/[0-9]/))),
-    // `*` denotes unranked memref/tensor; vector disallows `*` via `vector_dim_list`.
-    _dim_primitive: $ => choice(prec(1, $.type), $.dimension_size, '?', '*'),
+    dimension_size: $ => token(prec(PREC.PREFERRED, repeat1(/[0-9]/))),
 
     tensor_type: $ => seq(token('tensor'), '<', $.dim_list, optional(seq(',', $.tensor_encoding)), '>'),
     tensor_encoding: $ => $.attribute_value,
 
-    vector_type: $ => prec(1, seq(token('vector'), '<', optional($.vector_dim_list), $._prim_type, '>')),
+    vector_type: $ => prec(PREC.PREFERRED, seq(token('vector'), '<', optional($.vector_dim_list), $._prim_type, '>')),
     vector_dim_list: $ => seq($._vector_dimension, repeat(seq('x', $._vector_dimension)), 'x'),
     _vector_dimension: $ => choice($.dimension_size, seq('[', $.dimension_size, ']')),
 
-    tuple_type: $ => prec(1, seq(token('tuple'), '<', commaSep($.tuple_dim), '>')),
+    tuple_type: $ => prec(PREC.PREFERRED, seq(token('tuple'), '<', commaSep($.tuple_dim), '>')),
     tuple_dim: $ => choice($._prim_type, $.function_type),
 
     opaque_type: $ => seq(token('opaque'), '<', $.string_literal, ',', $.string_literal, '>'),
@@ -774,16 +857,19 @@ export default grammar({
     // Attributes
     // =========================================================================
     attribute_entry: $ => choice(
-      seq(field('key', choice($.bare_id, $.string_literal)), optional(seq('=', field('value', $.attribute_value)))),
+      attrEntry($, choice($.bare_id, $.string_literal)),
       $.array_attribute, // e.g. `{["op.name"]}` (transform dialect)
     ),
     attribute_value: $ => choice($.array_attribute, $._attribute_value_nobracket),
-    array_attribute: $ => seq(
-      '[', optional($._attribute_array_element), repeat(seq(',', $._attribute_array_element)), ']',
-    ),
+    array_attribute: $ => seq('[', commaSep($._attribute_array_element), ']'),
     _attribute_array_element: $ => choice($.array_attribute, $._attribute_value_nobracket),
     _attribute_value_nobracket: $ => choice(
-      $.attribute_alias, $.dialect_attribute, $.builtin_attribute, $.dictionary_attribute,
+      $.dictionary_attribute,
+      $._non_dict_attribute_value_nobracket,
+    ),
+    _non_dict_attribute_value: $ => choice($.array_attribute, $._non_dict_attribute_value_nobracket),
+    _non_dict_attribute_value_nobracket: $ => choice(
+      $.attribute_alias, $.dialect_attribute, $.builtin_attribute,
       $._literal_and_type, $.type, $.function_type, $.affine_map_inline,
       $.symbol_ref_id, $.trailing_location,
       seq(choice($.attribute_alias, $.dialect_attribute, $.builtin_attribute), $._type_annotation),
@@ -792,9 +878,9 @@ export default grammar({
 
     // Attribute aliases
     attribute_alias_def: $ => seq(
-      choice(alias($._attribute_alias_sigil, '#'), '#'), $._alias_or_dialect_id, '=', $.attribute_value,
+      choice(alias($._attribute_alias_sigil, '#'), '#'), $._alias_id, '=', $.attribute_value,
     ),
-    attribute_alias: $ => seq('#', $._alias_or_dialect_id),
+    attribute_alias: $ => seq('#', $._alias_id),
 
     // Dialect attributes
     dialect_attribute: $ => seq('#', choice($.opaque_dialect_item, $.pretty_dialect_item, $.parametric_dialect_item)),
@@ -802,12 +888,12 @@ export default grammar({
     // Builtin attributes
     builtin_attribute: $ => choice(
       $.strided_layout,
-      prec(1, $.affine_map),
-      prec(1, $.affine_set),
+      prec(PREC.PREFERRED, $.affine_map),
+      prec(PREC.PREFERRED, $.affine_set),
       $.dense_resource_literal,
       $.distinct_attribute,
     ),
-    dense_resource_literal: $ => seq(token(prec(2, 'dense_resource')), '<', choice($.bare_id, $.string_literal), '>'),
+    dense_resource_literal: $ => seq(token(prec(PREC.HIGH, 'dense_resource')), '<', choice($.bare_id, $.string_literal), '>'),
     distinct_attribute: $ => seq(
       token('distinct'), '[', alias($._unsigned_integer_literal, $.integer_literal), ']',
       '<', optional($.attribute_value), '>',
@@ -817,7 +903,7 @@ export default grammar({
       optional(seq(',', token('offset'), ':', $._stride_primitive)), '>',
     ),
     _stride_list_comma: $ => commaSep1($._stride_primitive),
-    _stride_primitive: $ => choice($.integer_literal, '?', '*'),
+    _stride_primitive: $ => choice($._signed_integer_literal, '?', '*'),
 
     // =========================================================================
     // Affine expressions
@@ -841,10 +927,10 @@ export default grammar({
     _multi_dim_affine_expr: $ => commaSep1($._affine_expr),
     _affine_expr: $ => choice(
       seq('(', $._affine_expr, ')'),
-      prec(4, seq('-', $._affine_expr)),
-      prec.left(3, seq($._affine_expr, choice('*', 'ceildiv', 'floordiv', 'mod'), $._affine_expr)),
-      prec.left(2, seq($._affine_expr, choice('+', '-'), $._affine_expr)),
-      prec.left(1, seq($._affine_expr, choice('==', '>=', '<='), $._affine_expr)),
+      prec(AFFINE_PREC.UNARY, seq('-', $._affine_expr)),
+      prec.left(AFFINE_PREC.MUL, seq($._affine_expr, choice('*', 'ceildiv', 'floordiv', 'mod'), $._affine_expr)),
+      prec.left(AFFINE_PREC.ADD, seq($._affine_expr, choice('+', '-'), $._affine_expr)),
+      prec.left(AFFINE_PREC.CMP, seq($._affine_expr, choice('==', '>=', '<='), $._affine_expr)),
       $._affine_prim,
     ),
     _affine_prim: $ => choice(
@@ -879,11 +965,7 @@ export default grammar({
     type_list_attr_parens: $ => choice(
       $.type,
       $.function_type,
-      seq(
-        '(', $._type_or_func_type, optional($.attribute),
-        repeat(seq(',', $._type_or_func_type, optional($.attribute))), ')',
-      ),
-      seq('(', ')'),
+      seq('(', commaSep(seq($._type_or_func_type, optional($.attribute))), ')'),
     ),
     variadic: $ => token('...'),
 
@@ -891,9 +973,8 @@ export default grammar({
     // Shared helpers & low-level tokens
     // =========================================================================
     _value_use_list_parens: $ => seq('(', optional($._value_use_list), ')'),
-    comment: $ => token(seq('//', /.*/)),
-    _dense_keyword: $ => token(prec(1, 'dense')),
-    _sparse_keyword: $ => token(prec(1, 'sparse')),
-    _complex_type_start: $ => token(prec(1, /complex</)),
+    comment: $ => token(seq('//', /[^\r\n]*/)),
+    _dense_keyword: $ => token(prec(PREC.PREFERRED, 'dense')),
+    _sparse_keyword: $ => token(prec(PREC.PREFERRED, 'sparse')),
   },
 });

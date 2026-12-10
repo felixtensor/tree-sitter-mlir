@@ -1,5 +1,8 @@
 * text=auto eol=lf
 
+# Preserve exact CR / CRLF bytes in line-ending corpus tests
+test/corpus/17-line-endings.txt -text
+
 # Generated source files
 src/*.json linguist-generated
 src/parser.c linguist-generated

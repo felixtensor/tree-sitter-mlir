@@ -1,3 +1,5 @@
+#0 = {tag = 1 : i32}
+// <- attribute
 func.func @ir_highlights() {
 // <- function.builtin
 //        ^ string.special.symbol
@@ -8,6 +10,15 @@ func.func @ir_highlights() {
 //                                                     ^ type.builtin
 //                                                       ^ keyword
 //                                                               ^ string
+  %g : 2 = "test.pair"() <#0> : () -> (i32, i32)
+// ^ variable.special
+//   ^ punctuation.delimiter
+//     ^ number
+//                        ^ attribute
+  "test.use"(%g #1) : (i32) -> ()
+//^ function.builtin
+//           ^ variable.special
+//              ^ variable.special
   "cf.br"(%c0)[^bb1] : (i32) -> ()
 //^ function.builtin
 //        ^ variable.special

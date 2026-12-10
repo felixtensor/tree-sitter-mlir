@@ -528,3 +528,28 @@ transform.func.deduplicate_func_args @foo at %arg0 : (!transform.any_op) -> (!tr
           (pretty_dialect_item
             (dialect_namespace)
             (dialect_ident)))))))
+
+================================================================================
+Empty fused location list
+================================================================================
+"test.op"() : () -> () loc(fused[])
+"test.op"() : () -> () loc(fused<"meta">[])
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (function_type))
+    location: (trailing_location
+      (location
+        (fused_location))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (function_type))
+    location: (trailing_location
+      (location
+        (fused_location
+          (attribute_value
+            (string_literal)))))))

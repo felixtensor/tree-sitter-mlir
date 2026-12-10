@@ -7,6 +7,9 @@ func.func @custom_body_dictionaries(%m: memref<4xi32>, %v: i32, %i: index,
   scf.forall (%t) in (4) {
   } {acc.par_dims = #acc<par_dims[thread_x]>}
 //   ^ attribute
+  memref.dealloc %m {test.flag, test.n = 1 : i32} : memref<4xi32>
+//                   ^ attribute
+//                              ^ attribute
   linalg.map { arith.addf } ins(%a, %b : memref<4xf32>, memref<4xf32>) outs(%c : memref<4xf32>)
 //^ function.builtin
 //             ^ function.builtin

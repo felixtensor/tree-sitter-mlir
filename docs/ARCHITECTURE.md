@@ -17,7 +17,7 @@ prefixed with `_` are implementation detail and excluded from this surface.
 | `operation` | `lhs`, `rhs`, `location` |
 | `custom_operation` | `name`; for `affine.for`, also `induction_location` |
 | `custom_op_name` | bare identifier or dotted dialect operation name |
-| `generic_operation` | quoted generic MLIR form (`"dialect.op"`) with optional `properties` |
+| `generic_operation` | quoted generic MLIR form (`"dialect.op"`) with optional `properties` (`<{...}>` or `<attribute_value>`), bare `caret_id` successors, `{...}` `dictionary_attribute` attrs, and `function_type` or `type_alias` (as `type`) signature |
 | `func_operation` | `name`, `visibility`, `specifier`, `sym_name`, `arguments`, `return`, `vscale_range`, `comdat`, `attributes`, `body` |
 | `function_specifier` | LLVM linkage / visibility / `unnamed_addr` / calling-convention keyword in `llvm.func` |
 | `vscale_range`, `comdat` | `llvm.func` post-signature clauses: `vscale_range(min, max)` and `comdat(@selector)` |
@@ -25,7 +25,9 @@ prefixed with `_` are implementation detail and excluded from this surface.
 
 Field contracts:
 
-- `operation.lhs` labels each `op_result`; `,` and `=` are unfielded.
+- `operation.lhs` labels each `op_result`; `,` and `=` are unfielded. Grouped
+  result bindings (`%x:2`, `%x : 2`, `%x:0x2`) expose the count as an
+  `integer_literal` child of `op_result`, keeping `value_use` as `%x`.
 - `func_operation.attributes` and `module_operation.attributes` label only the
   `dictionary_attribute` or `attribute` node; the optional `"attributes"` keyword
   is unfielded.
@@ -40,8 +42,9 @@ Field contracts:
 `func_arg_list`, `func_return`, `function_type`, `type_list_attr_parens`,
 `variadic`, `bare_id`, `custom_body_arrow`, `custom_body_dim_list`
 
-`block_arg_list` and `tuple_dim` accept both `type` and `function_type`
-(e.g. `%fn: () -> ()`).
+`block_arg_list`, `tuple_dim`, and `type_alias_def` accept both `type` and
+`function_type` (e.g. `%fn: () -> ()`, `!F = () -> ()`). `value_use` accepts
+both contiguous and separated numeric result selectors (`%x#1`, `%x #1`).
 
 ### Types
 
@@ -52,6 +55,12 @@ Field contracts:
 `dim_list`, `vector_dim_list`, `dialect_dim_list`, `dimension_separator`, `dimension_size`,
 `dialect_namespace`, `dialect_ident`, `opaque_dialect_item`,
 `pretty_dialect_item`, `parametric_dialect_item`, `pretty_dialect_item_body`
+
+`dim_list` requires a trailing element `type` (unranked `*x type` or ranked
+`(dim x)* type`). `dialect_ident` accepts any MLIR `suffix-id` characters
+(`!odd.0`, `!odd.$a`, `!odd.-a`). Inside `pretty_dialect_item_body`, bare
+symbol references match `@[a-zA-Z_][a-zA-Z0-9_$.]*` and quoted references
+`@"..."` wrap a `string_literal` opened by the two-byte `"@\""` token.
 
 ### Attributes
 
@@ -135,9 +144,9 @@ token cannot continue it:
 
 | Following syntax | Body ends? | Mechanism |
 | --- | --- | --- |
-| Line-start result binding (`%x =`, `%a, %b =`, `%x:2 =`) | Yes | Scanner `_op_result_sigil` |
-| Line-start generic op (`"x.y"(%a) : ...`) | Yes | Scanner `_generic_op_quote` |
-| Line-start alias def (`#a = ...`, `!t = ...`) | Yes | Scanner `_attribute_alias_sigil` / `_type_alias_sigil` |
+| Line-start result binding (`%x =`, `%a, %b =`, `%x:2 =`, `%x : 2 =`, `%x:0x2 =`) | Yes | Scanner `_op_result_sigil` |
+| Line-start generic op (`"x.y"(%a) : ...`, including `%a #1` operands and `<attribute_value>` properties) | Yes | Scanner `_generic_op_quote` |
+| Line-start alias def (`#a = ...`, `#0 = ...`, `!t-1 = ...`) | Yes | Scanner `_attribute_alias_sigil` / `_type_alias_sigil` |
 | Dotted or listed bare op name (`memref.store`, `return`) | Yes | Token precedence over `bare_id` |
 | `module` header (`module @M { ... }`, with optional properties/attrs) | Yes | Ordinary `module_operation` rule |
 | `module` symbol arg (`module @Sub`, `module (@Sub)`) | No | Scanner `_custom_body_module_keyword` |
@@ -157,15 +166,15 @@ Additional boundary notes:
 
 | Spelling | Classification |
 | --- | --- |
-| `<{...}>` (generic), `<key = value>` / `<{...}>` (custom `prop-dict`) | `properties` (separate `<`, `{`, `}`, `>` tokens; whitespace/comments allowed) |
+| `<{...}>` or `<attribute_value>` (generic), `<key = value>` / `<{...}>` (custom `prop-dict`) | `properties` (separate `<`, `{`, `}`, `>` tokens; whitespace/comments allowed) |
 | `{...}` (generic after regions; `attr-dict` / `attributes {...}` in custom) | `dictionary_attribute` |
 | `({...})` (generic), `{...}` in custom region slots | `region` |
 
 In custom bodies, a `{...}` is resolved in order:
 
 1. **Structured forms first:** `region`, `dictionary_attribute` (including
-   `{dotted.key = ...}` via static `prec(1)`), or known brace payloads
-   (`{%v : t}`, `{(%v)}`, `{"k" = %v}`).
+   `{dotted.key = ...}` and multi-entry `{dotted.key, ...}` via static
+   `prec(1)`), or known brace payloads (`{%v : t}`, `{(%v)}`, `{"k" = %v}`).
 2. **Typed argument attributes:** after a type inside `(...)`, a name-only brace
    (`%arg0: !transform.any_op {transform.readonly}`) prefers
    `dictionary_attribute` dynamically (`4,706` attrs vs `0` real regions in
@@ -278,10 +287,10 @@ incremental fuzzing:
 
 | Token | Role |
 | --- | --- |
-| `_caret_id` / `_block_label_id` | Successor/reference vs block label (lookahead skips strings and `->`) |
+| `caret_id` / `_block_label_id` | Successor/reference vs block label (lookahead skips strings and `->`) |
 | `_custom_body_dimension_separator` | `x` in `16x16` / `16x?` |
-| `_op_result_sigil` / `_generic_op_quote` | Line-start op boundaries; consumes only `%` / `"` so normal grammar builds the full node |
-| `_attribute_alias_sigil` / `_type_alias_sigil` | Line-start `#name =` / `!name =`; consumes only `#` / `!` |
+| `_op_result_sigil` / `_generic_op_quote` | Line-start op boundaries (including spaced/commented/hex `:N` result counts, separated `%x #N` operands, and balanced non-dict `<properties>`); consumes only `%` / `"` so normal grammar builds the full node |
+| `_attribute_alias_sigil` / `_type_alias_sigil` | Line-start `#name =` / `!name =` (including numeric, `$`, and hyphenated alias spellings); consumes only `#` / `!` |
 | `_custom_body_opaque_brace_group` | Balanced `#` / `!` / non-label `^` brace group (hidden) |
 | `_custom_body_unclosed_brace_prefix` | Localizes unclosed fallback brace payloads before a line-start boundary or EOF |
 | `_recovery_dotted_op_name` | Preserves dotted op names in error-recovery lex states |
@@ -289,6 +298,7 @@ incremental fuzzing:
 | `_custom_body_module_keyword` | Emits only `module` after ruling out a module header |
 | `_pretty_dialect_fallback` | Non-recovery single-char punctuation fallback inside `pretty_dialect_item_body`; skips whitespace for tight node ranges and yields to grammar tokens and `.` (a regex fallback caused incremental fuzz hangs) |
 | `_pretty_dialect_symbol_ref_coloncolon` | Non-recovery `::` lookahead inside `pretty_dialect_item_body`; emits `::` only when followed (after whitespace/comments) by `@[a-zA-Z_]` or `@"` so `#dialect<@key::value>` keeps `:` punctuation fallback |
+| `_complex_type_keyword` | Non-recovery lookahead for `complex` followed (after optional whitespace/comments) by `<`; consumes only `complex` so intervening `//` comments and `<` remain real tokens while bare `complex` stays `bare_id` |
 
 Do not add scanner tokens or state unless pure grammar cannot express the syntax
 safely or fuzzing proves an incremental-parse failure.
