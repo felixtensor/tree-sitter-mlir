@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    outputs:
+      release-body: ${{steps.changelog.outputs.body}}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -66,6 +68,12 @@ jobs:
           echo "Diff:"
           git --no-pager diff --no-ext-diff
           exit 1
+
+      - name: Extract release notes from CHANGELOG.md
+        id: changelog
+        uses: felixtensor/extract-release-notes@fbeecb23542fce1c1299bf215652b2ffbd71885f # v1.0.1
+        with:
+          version: ${{ github.ref_name }}
 
   # Build release artifacts before human approval.
   npm-wasm:
@@ -286,8 +294,10 @@ jobs:
 
   # The upstream GitHub release workflow still builds its own release artifacts.
   github-release:
-    needs: release-approval
+    needs: [verify-version, release-approval]
     uses: tree-sitter/workflows/.github/workflows/release.yml@dca539e07998ac429e185349d3dd194d2c7418d3
+    with:
+      release-body: ${{needs.verify-version.outputs.release-body}}
 
   # crates.io OIDC trusted publishing; no long-lived token is needed.
   crates-publish:

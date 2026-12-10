@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/package-check.yml
       - .github/workflows/release.yml
+      - CHANGELOG.md
       - CMakeLists.txt
       - Cargo.toml
       - Cargo.lock
@@ -33,6 +34,7 @@ on:
     paths:
       - .github/workflows/package-check.yml
       - .github/workflows/release.yml
+      - CHANGELOG.md
       - CMakeLists.txt
       - Cargo.toml
       - Cargo.lock
@@ -152,17 +154,23 @@ jobs:
             --package-lock=false \
             --no-audit \
             --no-fund \
-            tree-sitter@0.25.0
+            tree-sitter@0.25.1
           npm rebuild tree-sitter
 
       - name: Run Node binding test
         run: npm run test:bindings
 
-      - name: Dry-run pack
+      - name: Pack and smoke-test npm tarball
         run: |
-          npm pack --dry-run --json | tee /tmp/npm-pack.json
+          set -euo pipefail
+          tarball_dir="$(mktemp -d)"
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf "${tarball_dir}" "${smoke_dir}"' EXIT
+
+          npm pack --pack-destination "${tarball_dir}" --json | tee /tmp/npm-pack.json
           node - <<'JS'
           const fs = require("fs");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
           const pack = JSON.parse(fs.readFileSync("/tmp/npm-pack.json", "utf8"))[0];
           const paths = pack.files.map(file => file.path);
 
@@ -176,8 +184,14 @@ jobs:
             if (!paths.includes(required)) throw new Error(`missing ${required}`);
           }
 
-          if (!paths.some(path => path.startsWith("prebuilds/"))) {
-            throw new Error("missing prebuilds");
+          const encodedPrebuild = `${pkg.name.replace(/\//g, "+")}.node`;
+          if (!paths.some(path => path.startsWith("prebuilds/") && path.endsWith(`/${encodedPrebuild}`))) {
+            throw new Error(`missing scoped prebuild binary ${encodedPrebuild} under prebuilds/`);
+          }
+
+          const nodeEntry = fs.readFileSync("bindings/node/index.js", "utf8");
+          if (!nodeEntry.includes(`/${encodedPrebuild}\``)) {
+            throw new Error(`bindings/node/index.js Bun standalone path must reference ${encodedPrebuild}`);
           }
 
           for (const forbidden of ["tmp/", "node_modules/", "target/"]) {
@@ -186,3 +200,50 @@ jobs:
             }
           }
           JS
+
+          tarball="$(find "${tarball_dir}" -maxdepth 1 -name '*.tgz' -print -quit)"
+          cd "${smoke_dir}"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund tree-sitter@0.25.1 "${tarball}"
+          node --input-type=module - <<'JS'
+          import assert from "node:assert";
+          import Parser from "tree-sitter";
+          import MLIR from "@felixtensor/tree-sitter-mlir";
+
+          const parser = new Parser();
+          parser.setLanguage(MLIR);
+          const tree = parser.parse('func.func @smoke() {\n  return\n}\n');
+          assert.strictEqual(tree.rootNode.hasError, false);
+          assert.strictEqual(tree.rootNode.type, "toplevel");
+
+          assert.ok(Array.isArray(MLIR.nodeTypeInfo) && MLIR.nodeTypeInfo.length > 0);
+          for (const info of MLIR.nodeTypeInfo) {
+            if ("children" in info && info.children !== undefined) {
+              assert.strictEqual(Array.isArray(info.children), false);
+              assert.strictEqual(typeof info.children, "object");
+            }
+          }
+
+          assert.strictEqual(typeof MLIR.HIGHLIGHTS_QUERY, "string");
+          assert.ok(MLIR.HIGHLIGHTS_QUERY.length > 0);
+          assert.strictEqual(typeof MLIR.LOCALS_QUERY, "string");
+          assert.strictEqual(typeof MLIR.TAGS_QUERY, "string");
+          JS
+
+  release-notes:
+    name: Check release notes
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read package version
+        id: pkg
+        run: echo "version=$(jq -r .version package.json)" >> "${GITHUB_OUTPUT}"
+
+      - name: Extract release notes preview
+        uses: felixtensor/extract-release-notes@fbeecb23542fce1c1299bf215652b2ffbd71885f # v1.0.1
+        with:
+          version: ${{ steps.pkg.outputs.version }}
