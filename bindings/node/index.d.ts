@@ -14,8 +14,8 @@ type NodeInfo =
       subtypes: BaseNode[];
     })
   | (BaseNode & {
-      fields: { [name: string]: ChildNode };
-      children: ChildNode[];
+      fields?: { [name: string]: ChildNode };
+      children?: ChildNode;
     });
 
 /**
@@ -25,7 +25,7 @@ type NodeInfo =
  *
  * @example
  * import Parser from "tree-sitter";
- * import MLIR from "tree-sitter-mlir";
+ * import MLIR from "@felixtensor/tree-sitter-mlir";
  *
  * const parser = new Parser();
  * parser.setLanguage(MLIR);
