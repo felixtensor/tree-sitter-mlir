@@ -141,9 +141,15 @@ init_temp_files() {
   TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tree-sitter-mlir-scan.XXXXXX")"
   trap 'rm -rf "$TMP_DIR"' EXIT
 
+  local lib_ext="so"
+  case "$(uname -s 2>/dev/null || true)" in
+    Darwin*) lib_ext="dylib" ;;
+    MINGW*|MSYS*|CYGWIN*) lib_ext="dll" ;;
+  esac
+
   PATHS_FILE="$TMP_DIR/paths.txt"
   PATHS_SHELL_FILE="$TMP_DIR/paths-shell.txt"
-  PARSER_LIB="$TMP_DIR/mlir.dylib"
+  PARSER_LIB="$TMP_DIR/mlir.${lib_ext}"
   STAT_FILE="$TMP_DIR/parse-stat.txt"
   RECORDS_FILE="$TMP_DIR/records.tsv"
   : > "$RECORDS_FILE"
@@ -201,10 +207,10 @@ print_header() {
 }
 
 run_tree_sitter_parse() {
-  npx tree-sitter build -o "$PARSER_LIB" "$PROJECT_DIR" >/dev/null
+  (cd "$PROJECT_DIR" && npx tree-sitter build -o "$PARSER_LIB" "$PROJECT_DIR" >/dev/null)
 
-  if npx tree-sitter parse --quiet --stat --lib-path "$PARSER_LIB" \
-    --lang-name mlir --paths "$PATHS_FILE" > "$STAT_FILE" 2>&1; then
+  if (cd "$PROJECT_DIR" && npx tree-sitter parse --quiet --stat --lib-path "$PARSER_LIB" \
+    --lang-name mlir --paths "$PATHS_FILE" > "$STAT_FILE" 2>&1); then
     PARSE_STATUS=0
   else
     PARSE_STATUS="$?"
