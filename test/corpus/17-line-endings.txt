@@ -1,0 +1,60 @@
+================================================================================
+Raw CR inside string literal
+================================================================================
+
+#a = "ab"
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (attribute_alias_def
+    (attribute_value
+      (string_literal))))
+
+================================================================================
+CR-only line comment terminates before next operation
+================================================================================
+
+// hi"a.x"() : () -> ()
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (comment)
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (function_type))))
+
+================================================================================
+CRLF unclosed string stops at line break and recovers sibling operations
+================================================================================
+
+func.func @f() {
+  test.op "unterminated
+  test.next
+  "generic.op"() : () -> ()
+}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      (func_operation
+        sym_name: (symbol_ref_id)
+        arguments: (func_arg_list)
+        body: (region
+          (entry_block
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (string_literal
+                  (MISSING """))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)))
+            (operation
+              rhs: (generic_operation
+                (string_literal)
+                (function_type)))))))))

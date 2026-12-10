@@ -874,9 +874,11 @@ func.func @extract_strided_metadata(%memref : memref<10x?xf32>)
               (op_result
                 (value_use))
               (op_result
-                (value_use))
+                (value_use)
+                (integer_literal))
               (op_result
-                (value_use))
+                (value_use)
+                (integer_literal))
               (custom_operation
                 (custom_op_name)
                 (value_use)

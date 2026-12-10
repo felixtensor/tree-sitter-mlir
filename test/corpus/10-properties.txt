@@ -537,3 +537,123 @@ Generic properties reject custom bare enum values
 ================================================================================
 "test.op"() <{mode = novel}> : () -> ()
 --------------------------------------------------------------------------------
+
+================================================================================
+Generic properties accept non-dictionary attributes including aliases and literals
+================================================================================
+#props = {value = 1 : i32}
+!ty = i32
+"test.a"() <#props> : () -> ()
+"test.b"() < #props > : () -> ()
+"test.c"() <123 : i32> : () -> ()
+"test.d"() <- 0x10 : i32> : () -> ()
+"test.e"() <[1, 2]> : () -> ()
+"test.f"() <"hello"> : () -> ()
+"test.g"() <@sym> : () -> ()
+"test.h"() <!ty> : () -> ()
+"test.i"() <() -> ()> : () -> ()
+"test.j"() <true> : () -> ()
+--------------------------------------------------------------------------------
+
+(toplevel
+  (attribute_alias_def
+    (attribute_value
+      (dictionary_attribute
+        (attribute_entry
+          key: (bare_id)
+          value: (attribute_value
+            (integer_literal)
+            (type
+              (builtin_type
+                (integer_type))))))))
+  (type_alias_def
+    (type
+      (builtin_type
+        (integer_type))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (attribute_alias)))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (attribute_alias)))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (integer_literal)
+          (type
+            (builtin_type
+              (integer_type)))))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (integer_literal)
+          (type
+            (builtin_type
+              (integer_type)))))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (array_attribute
+            (integer_literal)
+            (integer_literal))))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (string_literal)))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (symbol_ref_id)))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (type
+            (type_alias))))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (function_type)))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (bool_literal)))
+      (function_type))))
+
+================================================================================
+Module custom properties still reject attribute alias shorthand
+:error
+================================================================================
+#props = {value = 1 : i32}
+module <#props> {}
+--------------------------------------------------------------------------------

@@ -55,9 +55,15 @@ test.after
   (operation
     (custom_operation
       (custom_op_name)
-      (region
-        (ERROR
-          (UNEXPECTED 'c')))))
+      (ERROR)
+      (successor
+        (caret_id))
+      (ERROR)
+      (attribute
+        (dictionary_attribute
+          (attribute_entry
+            (bare_id))
+          (ERROR)))))
   (operation
     (custom_operation
       (custom_op_name))))
@@ -293,7 +299,8 @@ func.func @operation_boundaries(%a: i32) {
                 (value_use)))
             (operation
               (op_result
-                (value_use))
+                (value_use)
+                (integer_literal))
               (op_result
                 (value_use))
               (custom_operation
@@ -734,7 +741,8 @@ func.func @g() { return }
         (block
           (block_label
             (caret_id)))
-        (ERROR))
+        (ERROR
+          (caret_id)))
       (ERROR
         (comment)
         (ERROR
@@ -1033,3 +1041,492 @@ func.func @f() {
             (operation
               (custom_operation
                 (custom_op_name)))))))))
+
+================================================================================
+Line-start grouped SSA bindings with whitespace, comments, and hex counts end custom bodies
+================================================================================
+func.func @grouped_result_boundaries(%a: i32) {
+  %c = arith.constant 0 : i32
+  %x : 2 = "a.p"() : () -> (i32, i32)
+  test.body %x#0
+  %y:0x2 = "a.p"() : () -> (i32, i32)
+  test.body %y #1
+  %z // split count
+    : 2 = "a.p"() : () -> (i32, i32)
+  test.keep
+    %a : i32
+  test.keep2
+    %a : 2
+  "a.u"(%x #1) : (i32) -> ()
+  test.after
+  "a.u"(%y // selector
+    #1) : (i32) -> ()
+  return
+}
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      (func_operation
+        sym_name: (symbol_ref_id)
+        arguments: (func_arg_list
+          (value_use)
+          (type
+            (builtin_type
+              (integer_type))))
+        body: (region
+          (entry_block
+            (operation
+              lhs: (op_result
+                (value_use))
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (integer_literal)
+                (type
+                  (builtin_type
+                    (integer_type)))))
+            (operation
+              lhs: (op_result
+                (value_use)
+                (integer_literal))
+              rhs: (generic_operation
+                (string_literal)
+                (function_type
+                  (type
+                    (builtin_type
+                      (integer_type)))
+                  (type
+                    (builtin_type
+                      (integer_type))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)))
+            (operation
+              lhs: (op_result
+                (value_use)
+                (integer_literal))
+              rhs: (generic_operation
+                (string_literal)
+                (function_type
+                  (type
+                    (builtin_type
+                      (integer_type)))
+                  (type
+                    (builtin_type
+                      (integer_type))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)))
+            (operation
+              lhs: (op_result
+                (value_use)
+                (comment)
+                (integer_literal))
+              rhs: (generic_operation
+                (string_literal)
+                (function_type
+                  (type
+                    (builtin_type
+                      (integer_type)))
+                  (type
+                    (builtin_type
+                      (integer_type))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)
+                (type
+                  (builtin_type
+                    (integer_type)))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)
+                (integer_literal)))
+            (operation
+              rhs: (generic_operation
+                (string_literal)
+                (value_use)
+                (function_type
+                  (type
+                    (builtin_type
+                      (integer_type))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)))
+            (operation
+              rhs: (generic_operation
+                (string_literal)
+                (value_use
+                  (comment))
+                (function_type
+                  (type
+                    (builtin_type
+                      (integer_type))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)))))))))
+
+================================================================================
+Line-start generic operations with non-dictionary properties end custom bodies
+================================================================================
+#props = {a = 1 : i32}
+!ty = i32
+test.prev
+"a.alias"() <#props> : () -> ()
+test.prev
+"a.int"() <123 : i32> : () -> ()
+test.prev
+"a.neg"() <- 1 : i32> : () -> ()
+test.prev
+"a.arr"() <[1, 2]> : () -> ()
+test.prev
+"a.str"() <"s"> : () -> ()
+test.prev
+"a.sym"() <@s> : () -> ()
+test.prev
+"a.ty"() <!ty> : () -> ()
+test.prev
+"a.fn"() <() -> ()> : () -> ()
+test.prev
+"a.bool"() <true> : () -> ()
+test.false_pos
+  "rw"() <- %x
+test.false_pos2
+  "rw"() <unknown_word>
+--------------------------------------------------------------------------------
+
+(toplevel
+  (attribute_alias_def
+    (attribute_value
+      (dictionary_attribute
+        (attribute_entry
+          key: (bare_id)
+          value: (attribute_value
+            (integer_literal)
+            (type
+              (builtin_type
+                (integer_type))))))))
+  (type_alias_def
+    (type
+      (builtin_type
+        (integer_type))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (attribute_alias)))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (integer_literal)
+          (type
+            (builtin_type
+              (integer_type)))))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (integer_literal)
+          (type
+            (builtin_type
+              (integer_type)))))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (array_attribute
+            (integer_literal)
+            (integer_literal))))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (string_literal)))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (symbol_ref_id)))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (type
+            (type_alias))))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (function_type)))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (bool_literal)))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (string_literal)
+      (custom_body_arrow)
+      (value_use)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (string_literal)
+      (bare_id))))
+
+================================================================================
+Line-start extended alias definitions end custom bodies
+================================================================================
+test.prev
+#0 = 1 : i32
+test.prev
+#$a = 2 : i32
+test.prev
+#-a = 3 : i32
+test.prev
+!t-1 = i32
+test.prev
+!0 = () -> ()
+"test.use"() {a = #0, b = #$a, c = #-a} : !0
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (type_alias_def
+    (type
+      (builtin_type
+        (integer_type))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (type_alias_def
+    (function_type))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (attribute
+        (dictionary_attribute
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))))
+      (type
+        (type_alias)))))
+
+================================================================================
+Grouped SSA binding CST matches across normal and scanner-opened paths
+:cst
+================================================================================
+%a : 2 = "a.p"() : () -> (i32, i32)
+test.prev
+%b : 2 = "a.p"() : () -> (i32, i32)
+--------------------------------------------------------------------------------
+
+0:0  - 2:35   toplevel
+0:0  - 0:35     operation
+0:0  - 0:6        lhs: op_result
+0:0  - 0:2          value_use
+0:0  - 0:1            "%"
+0:3  - 0:4          ":"
+0:5  - 0:6          integer_literal `2`
+0:7  - 0:8        "="
+0:9  - 0:35       rhs: generic_operation
+0:9  - 0:14         string_literal
+0:9  - 0:10           "\""
+0:13 - 0:14           "\""
+0:14 - 0:15         "("
+0:15 - 0:16         ")"
+0:17 - 0:18         ":"
+0:19 - 0:35         function_type
+0:19 - 0:20           "("
+0:20 - 0:21           ")"
+0:22 - 0:24           "->"
+0:25 - 0:26           "("
+0:26 - 0:29           type
+0:26 - 0:29             builtin_type
+0:26 - 0:29               integer_type `i32`
+0:29 - 0:30           ","
+0:31 - 0:34           type
+0:31 - 0:34             builtin_type
+0:31 - 0:34               integer_type `i32`
+0:34 - 0:35           ")"
+1:0  - 1:9      operation
+1:0  - 1:9        rhs: custom_operation
+1:0  - 1:9          name: custom_op_name `test.prev`
+2:0  - 2:35     operation
+2:0  - 2:6        lhs: op_result
+2:0  - 2:2          value_use
+2:0  - 2:1            "%"
+2:3  - 2:4          ":"
+2:5  - 2:6          integer_literal `2`
+2:7  - 2:8        "="
+2:9  - 2:35       rhs: generic_operation
+2:9  - 2:14         string_literal
+2:9  - 2:10           "\""
+2:13 - 2:14           "\""
+2:14 - 2:15         "("
+2:15 - 2:16         ")"
+2:17 - 2:18         ":"
+2:19 - 2:35         function_type
+2:19 - 2:20           "("
+2:20 - 2:21           ")"
+2:22 - 2:24           "->"
+2:25 - 2:26           "("
+2:26 - 2:29           type
+2:26 - 2:29             builtin_type
+2:26 - 2:29               integer_type `i32`
+2:29 - 2:30           ","
+2:31 - 2:34           type
+2:31 - 2:34             builtin_type
+2:31 - 2:34               integer_type `i32`
+2:34 - 2:35           ")"
+
+================================================================================
+Line-start generic properties containing affine_set comparisons end custom bodies
+================================================================================
+test.prev %a
+"my.ge"() <{s = affine_set<(d0) : (d0 >= 0)>}> : () -> ()
+test.prev %a
+"my.le"() <{s = affine_set<(d0) : (d0 <= 0)>}> : () -> ()
+test.prev %a
+"my.bare"() <affine_set<(d0) : (d0 >= 0)>> : () -> ()
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (value_use)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_entry
+          key: (bare_id)
+          value: (attribute_value
+            (builtin_attribute
+              (affine_set
+                (bare_id)
+                (bare_id)
+                (integer_literal))))))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (value_use)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_entry
+          key: (bare_id)
+          value: (attribute_value
+            (builtin_attribute
+              (affine_set
+                (bare_id)
+                (bare_id)
+                (integer_literal))))))
+      (function_type)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (value_use)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (properties
+        (attribute_value
+          (builtin_attribute
+            (affine_set
+              (bare_id)
+              (bare_id)
+              (integer_literal)))))
+      (function_type))))

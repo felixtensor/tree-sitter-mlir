@@ -15,4 +15,10 @@ func.func @literal_keywords() {
 //                          ^ constructor.builtin
 //                                ^ type.builtin
 //                                   ^ number
+
+  "test.op"() {neg_hex = -0x10 : i32, spaced = - 0x20 : i32, flt = - 1.5 : f32} : () -> ()
+//               ^ attribute
+//                         ^ number
+//                                                ^ number
+//                                                                    ^ number
 }

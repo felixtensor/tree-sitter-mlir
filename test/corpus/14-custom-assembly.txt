@@ -1003,7 +1003,8 @@ func.func @k() {
                     (index_type)))))
             (operation
               (op_result
-                (value_use))
+                (value_use)
+                (integer_literal))
               (custom_operation
                 (custom_op_name)
                 (value_use)
@@ -3098,9 +3099,9 @@ test.sibling
       (custom_op_name))))
 
 ================================================================================
-Module payload numeric
+Module payload quoted numeric
 ================================================================================
-test.op module @12
+test.op module @"12"
 test.sibling
 --------------------------------------------------------------------------------
 
@@ -3108,7 +3109,8 @@ test.sibling
   (operation
     (custom_operation
       (custom_op_name)
-      (symbol_ref_id)))
+      (symbol_ref_id
+        (string_literal))))
   (operation
     (custom_operation
       (custom_op_name))))
@@ -3183,7 +3185,8 @@ test.sibling
         (entry_block
           (operation
             (op_result
-              (value_use))
+              (value_use)
+              (integer_literal))
             (op_result
               (value_use))
             (custom_operation
@@ -3747,3 +3750,152 @@ test.next
   (operation
     rhs: (custom_operation
       name: (custom_op_name))))
+
+================================================================================
+Custom-body dotted unit key before assigned entry parses as dictionary attribute
+================================================================================
+func.func @f(%m: memref<i32>) {
+  memref.dealloc %m {test.flag, test.n = 1 : i32} : memref<i32>
+  memref.dealloc %m {test.n = 1 : i32, test.flag} : memref<i32>
+  scf.if %c {
+    scf.yield
+  }
+  return
+}
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      (func_operation
+        sym_name: (symbol_ref_id)
+        arguments: (func_arg_list
+          (value_use)
+          (type
+            (builtin_type
+              (memref_type
+                dimension_list: (dim_list
+                  (type
+                    (builtin_type
+                      (integer_type))))))))
+        body: (region
+          (entry_block
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)
+                (attribute
+                  (dictionary_attribute
+                    (attribute_entry
+                      key: (bare_id))
+                    (attribute_entry
+                      key: (bare_id)
+                      value: (attribute_value
+                        (integer_literal)
+                        (type
+                          (builtin_type
+                            (integer_type)))))))
+                (type
+                  (builtin_type
+                    (memref_type
+                      dimension_list: (dim_list
+                        (type
+                          (builtin_type
+                            (integer_type)))))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)
+                (attribute
+                  (dictionary_attribute
+                    (attribute_entry
+                      key: (bare_id)
+                      value: (attribute_value
+                        (integer_literal)
+                        (type
+                          (builtin_type
+                            (integer_type)))))
+                    (attribute_entry
+                      key: (bare_id))))
+                (type
+                  (builtin_type
+                    (memref_type
+                      dimension_list: (dim_list
+                        (type
+                          (builtin_type
+                            (integer_type)))))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)
+                (region
+                  (entry_block
+                    (operation
+                      rhs: (custom_operation
+                        name: (custom_op_name)))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)))))))))
+
+================================================================================
+Reserved operation-name prefixes do not truncate longer dialect or identifier names
+================================================================================
+module_ext.run
+test.op module_ext
+func.func_ext
+llvm.func_ext
+builtin.module_ext
+affine.for_ext
+pdl_interp.record_match_ext
+test.before
+module @M {}
+test.after
+func.func @f() {
+  return
+}
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)
+      (bare_id)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      (module_operation
+        sym_name: (symbol_ref_id)
+        body: (region))))
+  (operation
+    rhs: (custom_operation
+      name: (custom_op_name)))
+  (operation
+    rhs: (custom_operation
+      (func_operation
+        sym_name: (symbol_ref_id)
+        arguments: (func_arg_list)
+        body: (region
+          (entry_block
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)))))))))

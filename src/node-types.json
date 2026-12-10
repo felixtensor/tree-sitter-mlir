@@ -527,11 +527,6 @@
     }
   },
   {
-    "type": "caret_id",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "comdat",
     "named": true,
     "fields": {},
@@ -925,7 +920,7 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
         {
           "type": "dimension_size",
@@ -937,11 +932,6 @@
         }
       ]
     }
-  },
-  {
-    "type": "dimension_size",
-    "named": true,
-    "fields": {}
   },
   {
     "type": "distinct_attribute",
@@ -991,6 +981,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "float_literal",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "func_arg_list",
@@ -1185,7 +1180,7 @@
     "fields": {},
     "children": {
       "multiple": true,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "attribute_value",
@@ -1228,6 +1223,10 @@
         },
         {
           "type": "successor",
+          "named": true
+        },
+        {
+          "type": "type",
           "named": true
         },
         {
@@ -1631,6 +1630,10 @@
         {
           "type": "attribute_entry",
           "named": true
+        },
+        {
+          "type": "attribute_value",
+          "named": true
         }
       ]
     }
@@ -1977,6 +1980,10 @@
       "required": true,
       "types": [
         {
+          "type": "function_type",
+          "named": true
+        },
+        {
           "type": "type",
           "named": true
         }
@@ -2261,6 +2268,10 @@
     "named": false
   },
   {
+    "type": "caret_id",
+    "named": true
+  },
+  {
     "type": "ceildiv",
     "named": false
   },
@@ -2272,6 +2283,10 @@
     "type": "comment",
     "named": true,
     "extra": true
+  },
+  {
+    "type": "complex",
+    "named": false
   },
   {
     "type": "compressed",
@@ -2294,15 +2309,15 @@
     "named": true
   },
   {
+    "type": "dimension_size",
+    "named": true
+  },
+  {
     "type": "distinct",
     "named": false
   },
   {
     "type": "escape_sequence",
-    "named": true
-  },
-  {
-    "type": "float_literal",
     "named": true
   },
   {

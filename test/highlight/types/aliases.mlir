@@ -7,6 +7,11 @@
 !rec = !llvm.struct<(i32, !ptr)>
 // <- type
 //     ^ type
+!fn_ty = () -> ()
+// <- type
+!t-1 = !odd.0
+// <- type
+//     ^ type
 llvm.func @aliases() {
 // <- function.builtin
 //        ^ string.special.symbol
@@ -14,6 +19,9 @@ llvm.func @aliases() {
 // ^ variable.special
 //     ^ function.builtin
 //                      ^ type
+  "test.op"() : !fn_ty
+//^ function.builtin
+//              ^ type
   llvm.return
 // ^ function.builtin
 }

@@ -503,6 +503,7 @@ Distinct builtin attribute rejects signed ID
           (attribute_entry
             (bare_id))
           (ERROR
+            (integer_literal)
             (unit_literal))))
       (function_type))))
 
@@ -1871,6 +1872,8 @@ omp.fuse(%f) <- (%l0, %l1)
 1:15 - 1:27         type
 1:15 - 1:27           builtin_type
 1:15 - 1:27             complex_type
+1:15 - 1:22               "complex"
+1:22 - 1:23               "<"
 1:23 - 1:26               float_type `f32`
 1:26 - 1:27               ">"
 2:0  - 2:26     operation
@@ -2119,3 +2122,315 @@ Pretty dialect body symbol references and fallbacks
 7:7  - 7:9            "->"
 7:10 - 7:11           "("
 7:11 - 7:12           ")"
+
+================================================================================
+Signed hexadecimal and spaced negative integer or float literals
+================================================================================
+#h0 = -0x10 : i32
+#h1 = - 0x10 : i32
+#d0 = - 16 : i32
+#f0 = - 1.5 : f32
+#c0 = dense<[-0x10, - 0x20, - 16]> : tensor<3xi32>
+#a0 = array<i32: -0x10, - 16>
+#a1 = array<f32: - 1.5, 2.5>
+#s0 = strided<[2, - 1], offset: - 4>
+#m0 = affine_map<(d0) -> (d0 + -0x10)>
+#m1 = affine_map<(d0) -> (d0 + - 0x10)>
+#dist = distinct[0x10]<1 : i32>
+"test.op"() {h = -0x10 : i32, s = - 0x10 : i32, f = - 1.5 : f32} : () -> ()
+--------------------------------------------------------------------------------
+
+(toplevel
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (attribute_alias_def
+    (attribute_value
+      (float_literal)
+      (type
+        (builtin_type
+          (float_type)))))
+  (attribute_alias_def
+    (attribute_value
+      (tensor_literal
+        (nested_idx_list
+          (integer_literal)
+          (integer_literal)
+          (integer_literal)))
+      (type
+        (builtin_type
+          (tensor_type
+            (dim_list
+              (dimension_size)
+              (type
+                (builtin_type
+                  (integer_type)))))))))
+  (attribute_alias_def
+    (attribute_value
+      (array_literal
+        (type
+          (builtin_type
+            (integer_type)))
+        (integer_literal)
+        (integer_literal))))
+  (attribute_alias_def
+    (attribute_value
+      (array_literal
+        (type
+          (builtin_type
+            (float_type)))
+        (float_literal)
+        (float_literal))))
+  (attribute_alias_def
+    (attribute_value
+      (builtin_attribute
+        (strided_layout
+          (integer_literal)
+          (integer_literal)
+          (integer_literal)))))
+  (attribute_alias_def
+    (attribute_value
+      (builtin_attribute
+        (affine_map
+          (bare_id)
+          (bare_id)
+          (integer_literal)))))
+  (attribute_alias_def
+    (attribute_value
+      (builtin_attribute
+        (affine_map
+          (bare_id)
+          (bare_id)
+          (integer_literal)))))
+  (attribute_alias_def
+    (attribute_value
+      (builtin_attribute
+        (distinct_attribute
+          (integer_literal)
+          (attribute_value
+            (integer_literal)
+            (type
+              (builtin_type
+                (integer_type))))))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (attribute
+        (dictionary_attribute
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (integer_literal)
+              (type
+                (builtin_type
+                  (integer_type)))))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (integer_literal)
+              (type
+                (builtin_type
+                  (integer_type)))))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (float_literal)
+              (type
+                (builtin_type
+                  (float_type)))))))
+      (function_type))))
+
+================================================================================
+Leading plus sign is rejected on hexadecimal integer attribute literal
+:error
+================================================================================
+#bad = +0x10 : i32
+--------------------------------------------------------------------------------
+
+================================================================================
+Leading plus sign is rejected on decimal integer attribute literal
+:error
+================================================================================
+#bad = +16 : i32
+--------------------------------------------------------------------------------
+
+================================================================================
+Leading plus sign is rejected on float attribute literal
+:error
+================================================================================
+#bad = +1.5 : f32
+--------------------------------------------------------------------------------
+
+================================================================================
+Distinct builtin attribute rejects signed hexadecimal ID
+:error
+================================================================================
+#bad = distinct[-0x1]<1 : i32>
+--------------------------------------------------------------------------------
+
+================================================================================
+Distinct builtin attribute rejects spaced negative ID
+:error
+================================================================================
+#bad = distinct[- 1]<1 : i32>
+--------------------------------------------------------------------------------
+
+================================================================================
+Extended attribute aliases and pretty dialect numeric or punctuation suffixes
+================================================================================
+#0 = 1 : i32
+#$a = 2 : i32
+#-a = 3 : i32
+#a-1 = #odd.0
+#a-2 = #odd.$a
+#a-3 = #odd.-a
+#a-4 = #test.attr<#0, #$a, #a-1, #odd.0, #odd.$a, #odd.-a>
+"test.op"() {a = #0, b = #$a, c = #-a, d = #a-1, e = #a-2, f = #a-3, g = #a-4} : () -> ()
+--------------------------------------------------------------------------------
+
+(toplevel
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (attribute_alias_def
+    (attribute_value
+      (integer_literal)
+      (type
+        (builtin_type
+          (integer_type)))))
+  (attribute_alias_def
+    (attribute_value
+      (dialect_attribute
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)))))
+  (attribute_alias_def
+    (attribute_value
+      (dialect_attribute
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)))))
+  (attribute_alias_def
+    (attribute_value
+      (dialect_attribute
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)))))
+  (attribute_alias_def
+    (attribute_value
+      (dialect_attribute
+        (pretty_dialect_item
+          (dialect_namespace)
+          (dialect_ident)
+          (pretty_dialect_item_body
+            (attribute_alias)
+            (attribute_alias)
+            (attribute_alias)
+            (dialect_attribute)
+            (dialect_attribute)
+            (dialect_attribute))))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (attribute
+        (dictionary_attribute
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (attribute_alias)))))
+      (function_type))))
+
+================================================================================
+Unclosed string literal stops at line break and preserves sibling operations
+================================================================================
+func.func @f() {
+  test.op "unterminated
+  test.next
+  "generic.op"() : () -> ()
+}
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      (func_operation
+        sym_name: (symbol_ref_id)
+        arguments: (func_arg_list)
+        body: (region
+          (entry_block
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (string_literal
+                  (MISSING """))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)))
+            (operation
+              rhs: (generic_operation
+                (string_literal)
+                (function_type)))))))))
+
+================================================================================
+Multiline raw string literal across newline is rejected
+:error
+================================================================================
+"test.op"() {s = "line1
+line2"} : () -> ()
+--------------------------------------------------------------------------------
+
+================================================================================
+Unclosed pretty-dialect quoted symbol ref stops at line break
+:error
+================================================================================
+#bad = #test.attr<@"unterminated
+>
+--------------------------------------------------------------------------------

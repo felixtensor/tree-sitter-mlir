@@ -25,7 +25,8 @@ test.none
     lhs: (op_result
       (value_use))
     lhs: (op_result
-      (value_use))
+      (value_use)
+      (integer_literal))
     rhs: (custom_operation
       name: (custom_op_name)))
   (operation
@@ -46,8 +47,10 @@ Operation lhs CST leaves separators unfielded
 0:0  - 0:1            "%"
 0:2  - 0:3        ","
 0:4  - 0:8        lhs: op_result
-0:4  - 0:8          value_use
+0:4  - 0:6          value_use
 0:4  - 0:5            "%"
+0:6  - 0:7          ":"
+0:7  - 0:8          integer_literal `2`
 0:9  - 0:10       "="
 0:11 - 0:21       rhs: custom_operation
 0:11 - 0:21         name: custom_op_name `test.split`
@@ -473,3 +476,184 @@ func.func @f(%sz : index) {
                     (operation
                       (custom_operation
                         (custom_op_name)))))))))))))
+
+================================================================================
+Grouped SSA result definitions with whitespace, comments, and hex counts
+================================================================================
+%x:2 = "a.p"() : () -> (i32, i32)
+%y : 2 = "a.p"() : () -> (i32, i32)
+%z:0x2 = "a.p"() : () -> (i32, i32)
+%w // count comment
+  : // value comment
+  0x2 = "a.p"() : () -> (i32, i32)
+"a.u"(%x#0, %y #1, %z // selector comment
+  #1) : (i32, i32, i32) -> ()
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    lhs: (op_result
+      (value_use)
+      (integer_literal))
+    rhs: (generic_operation
+      (string_literal)
+      (function_type
+        (type
+          (builtin_type
+            (integer_type)))
+        (type
+          (builtin_type
+            (integer_type))))))
+  (operation
+    lhs: (op_result
+      (value_use)
+      (integer_literal))
+    rhs: (generic_operation
+      (string_literal)
+      (function_type
+        (type
+          (builtin_type
+            (integer_type)))
+        (type
+          (builtin_type
+            (integer_type))))))
+  (operation
+    lhs: (op_result
+      (value_use)
+      (integer_literal))
+    rhs: (generic_operation
+      (string_literal)
+      (function_type
+        (type
+          (builtin_type
+            (integer_type)))
+        (type
+          (builtin_type
+            (integer_type))))))
+  (operation
+    lhs: (op_result
+      (value_use)
+      (comment)
+      (comment)
+      (integer_literal))
+    rhs: (generic_operation
+      (string_literal)
+      (function_type
+        (type
+          (builtin_type
+            (integer_type)))
+        (type
+          (builtin_type
+            (integer_type))))))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (value_use)
+      (value_use)
+      (value_use
+        (comment))
+      (function_type
+        (type
+          (builtin_type
+            (integer_type)))
+        (type
+          (builtin_type
+            (integer_type)))
+        (type
+          (builtin_type
+            (integer_type)))))))
+
+================================================================================
+Strict generic operation rejects unparenthesized function type input
+:error
+================================================================================
+"t.op"() : i32 -> ()
+--------------------------------------------------------------------------------
+
+================================================================================
+Strict generic operation rejects non-dictionary trailing attribute alias
+:error
+================================================================================
+#p = {a = 1 : i32}
+"a.x"() #p : () -> ()
+--------------------------------------------------------------------------------
+
+================================================================================
+Strict generic operation rejects empty successor list with visible missing caret_id
+================================================================================
+"a.x"() [] : () -> ()
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (successor
+        (MISSING caret_id))
+      (function_type))))
+
+================================================================================
+Strict generic operation rejects successor argument list
+:error
+================================================================================
+"a.x"() ({
+^bb0:
+  "a.br"() [^bb1()] : () -> ()
+^bb1:
+  "a.r"() : () -> ()
+}) : () -> ()
+--------------------------------------------------------------------------------
+
+================================================================================
+Strict generic attribute lists reject leading and trailing commas
+================================================================================
+"a.x"() {,a} : () -> ()
+"a.y"() {a,} : () -> ()
+"a.z"() {a = [1, 2,]} : () -> ()
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (attribute
+        (dictionary_attribute
+          (ERROR
+            (UNEXPECTED '}'))))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (attribute
+        (dictionary_attribute
+          (attribute_entry
+            key: (bare_id))
+          (ERROR)))
+      (function_type)))
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (attribute
+        (dictionary_attribute
+          (attribute_entry
+            key: (bare_id)
+            value: (attribute_value
+              (array_attribute
+                (integer_literal)
+                (integer_literal)
+                (MISSING integer_literal))))))
+      (function_type))))
+
+================================================================================
+Strict attribute symbol references reject numeric form
+:error
+================================================================================
+"a.x"() {a = @0} : () -> ()
+--------------------------------------------------------------------------------
+
+================================================================================
+Strict attribute symbol references reject spaced form
+:error
+================================================================================
+"a.x"() {b = @ abc} : () -> ()
+--------------------------------------------------------------------------------
