@@ -27,6 +27,10 @@ func.func @custom_body_operators(%a: vector<4xf16>, %b: vector<8xf16>,
 //^ function.builtin
 //                 ^ operator
 //                  ^ operator
+  stream.timepoint.immediate => !stream.timepoint
+//^ function.builtin
+//                           ^ operator
+//                              ^ type
   irdl.operands(complex: %0)
 //^ function.builtin
 //              ^ keyword

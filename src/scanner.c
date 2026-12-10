@@ -699,7 +699,7 @@ static bool scan_fallback_brace_tail(TSLexer *lexer, bool line_start) {
       brackets++;
     else if (c == ']' && brackets > 0)
       brackets--;
-    else if (c == '<' || c == '-') {
+    else if (c == '<' || c == '-' || c == '=') {
       lexer->advance(lexer, false);
       if (c == '<') {
         if (scan_angle_tail(lexer, &line_start))

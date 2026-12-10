@@ -3899,3 +3899,110 @@ func.func @f() {
             (operation
               rhs: (custom_operation
                 name: (custom_op_name)))))))))
+
+================================================================================
+Custom bodies accept fat-arrow operators without inventing phantom successors
+================================================================================
+func.func @fat_arrow(%arg0: !hal.buffer_view, %wait: !hal.fence) {
+  %0 = hal.tensor.import wait(%wait) => %arg0 : !hal.buffer_view -> tensor<5xi32>
+  %1 = stream.timepoint.export %wait => (!hal.fence)
+  %2 = stream.cmd.execute await(%wait) => {
+    stream.cmd.flush
+  } => !stream.timepoint
+  %3 = stream.timepoint.immediate => !stream.timepoint
+  wasmssa.block >^bb1
+^bb1:
+  return
+}
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (custom_operation
+      (func_operation
+        sym_name: (symbol_ref_id)
+        arguments: (func_arg_list
+          (value_use)
+          (type
+            (dialect_type
+              (pretty_dialect_item
+                (dialect_namespace)
+                (dialect_ident))))
+          (value_use)
+          (type
+            (dialect_type
+              (pretty_dialect_item
+                (dialect_namespace)
+                (dialect_ident)))))
+        body: (region
+          (entry_block
+            (operation
+              lhs: (op_result
+                (value_use))
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (bare_id)
+                (value_use)
+                (value_use)
+                (type
+                  (dialect_type
+                    (pretty_dialect_item
+                      (dialect_namespace)
+                      (dialect_ident))))
+                (type
+                  (builtin_type
+                    (tensor_type
+                      (dim_list
+                        (dimension_size)
+                        (type
+                          (builtin_type
+                            (integer_type)))))))))
+            (operation
+              lhs: (op_result
+                (value_use))
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (value_use)
+                (type
+                  (dialect_type
+                    (pretty_dialect_item
+                      (dialect_namespace)
+                      (dialect_ident))))))
+            (operation
+              lhs: (op_result
+                (value_use))
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (bare_id)
+                (value_use)
+                (region
+                  (entry_block
+                    (operation
+                      rhs: (custom_operation
+                        name: (custom_op_name)))))
+                (type
+                  (dialect_type
+                    (pretty_dialect_item
+                      (dialect_namespace)
+                      (dialect_ident))))))
+            (operation
+              lhs: (op_result
+                (value_use))
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (type
+                  (dialect_type
+                    (pretty_dialect_item
+                      (dialect_namespace)
+                      (dialect_ident))))))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)
+                (successor
+                  (caret_id)))))
+          (block
+            (block_label
+              (caret_id))
+            (operation
+              rhs: (custom_operation
+                name: (custom_op_name)))))))))

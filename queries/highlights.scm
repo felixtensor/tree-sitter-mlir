@@ -144,7 +144,7 @@
 ;; ── Punctuation ─────────────────────────────────────────────────────────────
 ["(" ")" "{" "}" "[" "]" "<" ">"] @punctuation.bracket
 ["," ":"] @punctuation.delimiter
-["=" "->" "::"] @operator
+["=" "->" "=>" "::"] @operator
 ;; OpenMP mapped-from arrow `<-` overrides the generic `<` bracket rule above.
 (custom_body_arrow ["<" "-"] @operator)
 
