@@ -51,6 +51,40 @@ Custom-body operation and brace disambiguation, pretty-dialect body
 refinements, public AST and editor query alignment, and upstream MLIR corpus
 sync.
 
+### Breaking AST changes
+- `attribute_entry` now exposes `key` (`bare_id` / `string_literal`) and
+  optional `value` (`attribute_value`) fields; bracketed attribute arrays emit
+  named `array_attribute` nodes; inline prefixless affine maps emit
+  `affine_map_inline`; OpenMP `<-` arrows emit `custom_body_arrow` (with
+  separate `<` and `-` tokens); `irdl.operands(complex: %0)` emits ordinary
+  `bare_id` and `:` tokens.
+- `module_operation` adds an optional `properties` field; `properties` exposes
+  separate `<`, `{`, `}`, `>` tokens instead of `<{` and `}>`.
+- `operation.lhs` labels only `op_result` children (excluding `,` and `=`), and
+  `func_operation.attributes` / `module_operation.attributes` no longer label
+  the optional `"attributes"` keyword.
+- Named nodes inside `pretty_dialect_item_body` no longer include leading
+  whitespace in their byte ranges, and standalone `.` runs (e.g. `...` in
+  `!llvm.func<void (...)>`) emit anonymous `.` tokens.
+- `dialect_dim_list` requires a leading dimension (`N`, `?`, or `*`) before each
+  `x`, and `() -> ()` as an `attribute_value` emits a `function_type` child.
+- `!ns<...>` / `#ns<...>` in custom bodies stay `dialect_type` /
+  `dialect_attribute` when followed by another construct; a `<...>` separated
+  by whitespace/comments no longer attaches to a dialect name.
+- Line-start result bindings and unbound generic operations after a custom
+  operation start a new `operation`; a global's `constant` modifier stays a
+  `bare_id` inside its operation (while default-dialect `constant` ops wrap a
+  `bare_id` inside `custom_op_name`); custom-body `module(@sym)` emits
+  separate `module` and `(` tokens and keeps spaced `module` arguments inside
+  the `custom_operation`.
+- Custom-body `{...}` shapes changed: `{dotted.key = ...}` and name-only
+  `{...}` after a type inside `(...)` emit `attribute` /
+  `dictionary_attribute`; `{%a, %b}`, custom enum braces, `{...}` inside
+  `<...>`, and other non-region/non-dictionary balanced braces stay flat inside
+  the `custom_operation` (no phantom `region` / `operation` subtrees, so
+  region-based fold/indent/scope queries no longer match them); malformed
+  direct fallback braces may report a sibling `ERROR` or missing close.
+
 ### Added
 - **grammar:** support `module_operation.properties` for both `<{...}>` and
   `<key = value>` custom property-dictionary spellings.
@@ -110,40 +144,6 @@ sync.
   (lazy resource import and sdist globs), Swift (5.6 `Context.packageDirectory`
   and `swift-tree-sitter` 0.10), and Zig templates from `tree-sitter` 0.27.2.
 
-### Breaking AST changes
-- `attribute_entry` now exposes `key` (`bare_id` / `string_literal`) and
-  optional `value` (`attribute_value`) fields; bracketed attribute arrays emit
-  named `array_attribute` nodes; inline prefixless affine maps emit
-  `affine_map_inline`; OpenMP `<-` arrows emit `custom_body_arrow` (with
-  separate `<` and `-` tokens); `irdl.operands(complex: %0)` emits ordinary
-  `bare_id` and `:` tokens.
-- `module_operation` adds an optional `properties` field; `properties` exposes
-  separate `<`, `{`, `}`, `>` tokens instead of `<{` and `}>`.
-- `operation.lhs` labels only `op_result` children (excluding `,` and `=`), and
-  `func_operation.attributes` / `module_operation.attributes` no longer label
-  the optional `"attributes"` keyword.
-- Named nodes inside `pretty_dialect_item_body` no longer include leading
-  whitespace in their byte ranges, and standalone `.` runs (e.g. `...` in
-  `!llvm.func<void (...)>`) emit anonymous `.` tokens.
-- `dialect_dim_list` requires a leading dimension (`N`, `?`, or `*`) before each
-  `x`, and `() -> ()` as an `attribute_value` emits a `function_type` child.
-- `!ns<...>` / `#ns<...>` in custom bodies stay `dialect_type` /
-  `dialect_attribute` when followed by another construct; a `<...>` separated
-  by whitespace/comments no longer attaches to a dialect name.
-- Line-start result bindings and unbound generic operations after a custom
-  operation start a new `operation`; a global's `constant` modifier stays a
-  `bare_id` inside its operation (while default-dialect `constant` ops wrap a
-  `bare_id` inside `custom_op_name`); custom-body `module(@sym)` emits
-  separate `module` and `(` tokens and keeps spaced `module` arguments inside
-  the `custom_operation`.
-- Custom-body `{...}` shapes changed: `{dotted.key = ...}` and name-only
-  `{...}` after a type inside `(...)` emit `attribute` /
-  `dictionary_attribute`; `{%a, %b}`, custom enum braces, `{...}` inside
-  `<...>`, and other non-region/non-dictionary balanced braces stay flat inside
-  the `custom_operation` (no phantom `region` / `operation` subtrees, so
-  region-based fold/indent/scope queries no longer match them); malformed
-  direct fallback braces may report a sibling `ERROR` or missing close.
-
 ### Known limits
 - Body-level unit-key braces (e.g. `memref.dealloc %m {test.flag} : ...`) still
   parse as regions; only the operation's assembly format can decide there.
@@ -152,6 +152,13 @@ sync.
 
 Extensible MLIR parser foundations, bounded custom assembly recovery, and
 deterministic fuzzing.
+
+### Breaking AST changes
+- Multidimensional vector shapes containing bracketed scalable dimensions now
+  emit one `vector_dim_list` containing all `dimension_size` children. They
+  previously emitted separate sibling `vector_dim_list` nodes around scalable
+  dimension groups, for example in `vector<[2]x[2]xf64>` and
+  `vector<2x[4]xbf16>`.
 
 ### Added
 - **grammar:** recognize the builtin `f8E5M3FNU` floating-point type.
@@ -185,17 +192,22 @@ deterministic fuzzing.
 - **docs:** avoid treating drifting test or query counts as long-lived parser
   guarantees.
 
-### Breaking AST changes
-- Multidimensional vector shapes containing bracketed scalable dimensions now
-  emit one `vector_dim_list` containing all `dimension_size` children. They
-  previously emitted separate sibling `vector_dim_list` nodes around scalable
-  dimension groups, for example in `vector<[2]x[2]xf64>` and
-  `vector<2x[4]xbf16>`.
-
 ## [0.1.10] - 2026-07-08
 
 Custom assembly dimension-list parsing, LLVM function clause support, and
 highlight capture refinements.
+
+### Breaking AST changes
+- Custom-operation body dimension-list payloads such as `16x16x16` and
+  `8x?x4`, including spaced forms, now emit `custom_body_dim_list` with
+  `dimension_size` / `dimension_separator` children instead of flattening as
+  loose custom-body tokens.
+- `llvm.func` post-signature `vscale_range` and `comdat` clauses now emit named
+  `vscale_range` / `comdat` nodes under `func_operation` instead of being
+  parsed as separate trailing custom operations.
+- `func_operation` now exposes `nested` as a valid `visibility` token for
+  `func.func`; LLVM-specific pre-symbol specifiers remain scoped to
+  `llvm.func`.
 
 ### Added
 - **grammar:** parse custom-operation body dimension lists as structured
@@ -221,21 +233,17 @@ highlight capture refinements.
 - **tests:** move custom-assembly corpus coverage into
   `test/corpus/14-custom-assembly.txt`.
 
-### Breaking AST changes
-- Custom-operation body dimension-list payloads such as `16x16x16` and
-  `8x?x4`, including spaced forms, now emit `custom_body_dim_list` with
-  `dimension_size` / `dimension_separator` children instead of flattening as
-  loose custom-body tokens.
-- `llvm.func` post-signature `vscale_range` and `comdat` clauses now emit named
-  `vscale_range` / `comdat` nodes under `func_operation` instead of being
-  parsed as separate trailing custom operations.
-- `func_operation` now exposes `nested` as a valid `visibility` token for
-  `func.func`; LLVM-specific pre-symbol specifiers remain scoped to
-  `llvm.func`.
-
 ## [0.1.9] - 2026-07-02
 
 Highlights channel sync and a significant block-label correctness fix.
+
+### Breaking AST changes
+- A `^bb` label at the start of a block is no longer captured inside the
+  preceding operation's `successor`; it now yields the correct
+  `block` / `block_label`. Successor and block-label carets both remain
+  `caret_id` nodes.
+- The anonymous `^` token is removed from the node set (folded into the
+  scanner-produced `caret_id`).
 
 ### Added
 - First external scanner (`src/scanner.c`, stateless) for caret identifiers.
@@ -258,14 +266,6 @@ Highlights channel sync and a significant block-label correctness fix.
 - **examples:** sync upstream to `llvm-project@6f9ac38b` (2026-07-02).
   566 files, 176k lines; 0 parse failures. +14 files from the previous
   snapshot, including new SCF, Linalg, and OpenACC test cases.
-
-### Breaking AST changes
-- A `^bb` label at the start of a block is no longer captured inside the
-  preceding operation's `successor`; it now yields the correct
-  `block` / `block_label`. Successor and block-label carets both remain
-  `caret_id` nodes.
-- The anonymous `^` token is removed from the node set (folded into the
-  scanner-produced `caret_id`).
 
 ## [0.1.8] - 2026-06-30
 
@@ -355,6 +355,10 @@ Highlights channel sync and a significant block-label correctness fix.
 
 Initial public release.
 
+### Breaking AST changes
+- `string_literal` made structural: escape sequences are now visible
+  `escape_sequence` / `invalid_escape` nodes rather than opaque token text.
+
 ### Added
 - MLIR grammar for tree-sitter: builtin types, attributes, source
   locations, operation properties, pretty dialect bodies, and a custom
@@ -362,10 +366,6 @@ Initial public release.
 - `highlights.scm` query.
 - C, Go, Node, Python, Rust, Swift, and Zig bindings.
 - Tag-triggered release workflow for npm, crates.io, and PyPI.
-
-### Breaking AST changes
-- `string_literal` made structural: escape sequences are now visible
-  `escape_sequence` / `invalid_escape` nodes rather than opaque token text.
 
 [Unreleased]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.2.1...HEAD
 [0.2.1]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.2.0...v0.2.1
