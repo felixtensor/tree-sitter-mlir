@@ -13,44 +13,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-13
+
+This release adds the builtin `mxi8` type and improves symbol navigation,
+query compilation, and error recovery while editing incomplete MLIR.
+
+### Breaking AST changes
+- Grouped SSA definitions (`%x:2`, `%x : 2`, `%x:0x2`) expose `":"` and an
+  `integer_literal` count under `op_result`. The `value_use` range covers only
+  `%x`, so definitions and uses have the same text in `queries/locals.scm`.
+- Symbol references inside `pretty_dialect_item_body` now emit `symbol_ref_id`
+  nodes. Nested references such as `@mod::@sym` contain a `"::"` token and
+  another `symbol_ref_id`. Quoted symbols use a two-byte opener. Quote-pair
+  queries can match both forms with `(string_literal ["\"" "@\""] @open "\"" @close)`.
+- Standalone `mxi8` in custom-operation and pretty-dialect bodies now emits
+  `type` / `builtin_type` / `mxi8_type`. Longer identifiers such as `mxi8.flag`
+  and `mxi8_extra` remain `bare_id`.
+- Braces inside `<sparse({...})>` stay in angle mode and no longer create a
+  `region`. Multi-entry custom-body dictionaries starting with a dotted unit
+  key, such as `{test.flag, test.n = 1 : i32}`, now emit `attribute` /
+  `dictionary_attribute`. A lone `{test.flag}` still parses as a region.
+- Signed hexadecimal values such as `-0x10` now form a single `integer_literal`.
+  In custom-operation and pretty-dialect bodies, a leading `+` is separate
+  from the numeric literal. Unescaped line breaks now terminate malformed
+  strings and trigger local recovery.
+- Strict core syntax now reports errors for unparenthesized function inputs,
+  non-dictionary trailing attributes and successors with arguments on generic
+  operations, malformed comma lists, numeric or spaced symbol references,
+  leading `+` on attribute literals, and ranked tensors or memrefs without
+  element types. Malformed lists such as `[]` in successor position and
+  `[1, 2,]` in array position now expose missing nodes.
+
 ### Added
-- **grammar/highlights:** support the builtin `mxi8` type (`mxi8_type`) in
-  scalar, container (`tensor`, `vector`, `memref`, `tuple`, `complex`),
-  dialect-body, and attribute-value positions, highlighted as `@type.builtin`.
+- **grammar/highlights:** support `mxi8` in scalar, container, dialect-body,
+  and attribute-value positions and highlight it as `@type.builtin`.
 
 ### Fixed
-- **scanner:** stop unterminated strings in custom brace payloads and block
-  arguments from hiding sibling operations and following functions.
-- **grammar:** accept fat arrows (`=>`) at the start of custom brace groups
-  and directly after their first element.
-- **scanner:** keep a block header whose type `<` or `[` is left open before
-  `):` local to the block label, instead of losing the region, or hiding the
-  block inside an opaque brace group.
-- **grammar/ci:** eliminate the `ts_query__analyze_patterns` combinatorial
-  branch blowup on `custom_operation` (which stalled downstream Zed
-  `brackets.scm` compilation after `#121` and risked blowups on
-  `(custom_operation (bare_id) @keyword)`) by unifying normal-mode recursive
-  delimited containers (`(`, `[`, `<`, `{`, `sparse(...)`) under
-  `_custom_body_group`, unifying angle-mode containers under
-  `_custom_body_angle_delimited`, keeping `_custom_body_brace_group`
-  non-recursive and `_custom_body_brace_follow` a 1-child unit rule, breaking
-  the angle-mode `sparse(...)` cycle back to normal-mode parens, and gating
-  sibling bracket query compilation in CI (no `node-types.json` or valid-MLIR
-  AST changes; `<sparse({...})>` now stays region-free).
-- **grammar/scanner:** parse symbol references (`@name`, `@"quoted"`, and
-  nested `@mod::@sym`) inside `pretty_dialect_item_body` as `symbol_ref_id`
-  nodes (retaining `string_literal` on quoted symbols for string scopes) while
-  keeping spaced `@ name`, `@ "str"`, numeric `@0`, opaque punctuation like
-  `#foo.dialect<!x@#!@#>`, and non-symbol `::` payloads like
-  `#review.data<@key::value>` on the existing punctuation fallbacks.
-- **grammar:** split bare-enum custom-body braces into a separate hidden
-  `_custom_body_enum_brace_group` rule and narrow its GLR conflicts so
-  downstream bracket-pair queries such as `("(" @open ")" @close)` compile
-  without stalling in `ts_query__analyze_patterns` (no AST changes).
+- **scanner:** preserve sibling operations and following functions after
+  unterminated strings in custom braces and block arguments. Keep the block
+  visible when `):` ends a header with an unclosed `<` or `[`, including after
+  an unfinished brace payload.
+- **grammar/queries:** accept and highlight `=>` as `@operator` in custom
+  assembly, including IREE timeline operations. Accept it at the start of
+  custom brace groups and after their first element, including in angle groups.
+- **grammar/ci:** prevent excessive query analysis for custom-operation
+  delimiters and enum braces. CI checks sibling bracket queries used by
+  editors such as Zed and builds the parser before timing query compilation.
+- **grammar/scanner:** recognize grouped SSA definitions with whitespace,
+  comments, or hexadecimal counts and separated result selectors (`%x #1`).
+  Preserve line-start generic operations with non-dictionary properties.
+- **lexer:** end `//` comments at CR, LF, or CRLF. Keep raw CR legal inside
+  strings. Handle spaced negative literals such as `- 0x10` and `- 1.5`
+  while keeping `distinct[N]` unsigned.
+- **grammar:** accept function types in type alias definitions and type aliases
+  as generic-operation signatures. Support numeric, dollar-prefixed, and
+  hyphenated aliases and extended pretty-dialect mnemonic suffixes.
+- **grammar:** allow whitespace and comments before `<` in `complex <f32>`,
+  accept empty `fused[]` locations, and preserve longer names that start with
+  reserved operation names such as `func.func_ext`.
+- **bindings:** correct Bun standalone prebuild lookup, TypeScript `NodeInfo`
+  types and the package import example. Align the Zig build with Zig 0.16.0.
+- **packaging/ci:** test the packed npm tarball with `tree-sitter@0.25.1`,
+  publish release notes from this changelog, and make the error-pattern scan
+  independent of the working directory and platform library extension.
 
 ### Changed
-- **examples:** sync the checked-in MLIR corpus to
-  `llvm-project@c1568852c9bb` (2026-12-06; 737 files, 225,337 lines).
+- **examples:** sync 737 MLIR files to `llvm-project@c1568852c9bb` (2026-12-06).
+- **grammar:** remove the unused `_digit`, `bare_id_list`, and
+  `_function_type_annotation` helpers.
 
 ## [0.2.1] - 2026-11-20
 
@@ -374,7 +404,8 @@ Initial public release.
 - C, Go, Node, Python, Rust, Swift, and Zig bindings.
 - Tag-triggered release workflow for npm, crates.io, and PyPI.
 
-[Unreleased]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.1.10...v0.2.0
 [0.1.10]: https://github.com/felixtensor/tree-sitter-mlir/compare/v0.1.9...v0.1.10
