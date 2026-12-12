@@ -73,6 +73,32 @@ static bool is_inline_space(int32_t c) {
   return c == ' ' || c == '\t' || c == '\f' || c == '\v';
 }
 
+static bool is_string_line_break(int32_t c) {
+  // MLIR allows raw CR inside strings, but not after a backslash.
+  return c == '\n' || c == '\f' || c == '\v';
+}
+
+// Consume a quoted string, leaving an illegal line break for the caller.
+// Generic op lookahead emits only the opening quote.
+static bool scan_quoted_string(TSLexer *lexer, bool mark_open) {
+  lexer->advance(lexer, false);
+  if (mark_open)
+    lexer->mark_end(lexer);
+  while (lexer->lookahead != '"') {
+    if (lexer->lookahead == '\0' || is_string_line_break(lexer->lookahead))
+      return false;
+    if (lexer->lookahead == '\\') {
+      lexer->advance(lexer, false);
+      if (lexer->lookahead == '\0' || lexer->lookahead == '\r' ||
+          is_string_line_break(lexer->lookahead))
+        return false;
+    }
+    lexer->advance(lexer, false);
+  }
+  lexer->advance(lexer, false);
+  return true;
+}
+
 static bool is_identifier_start(int32_t c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ||
          c == '$' || c == '.' || c == '-';
@@ -400,21 +426,8 @@ scan_module_symbol_tail(TSLexer *lexer, bool *line_start, int *angles) {
     lexer->advance(lexer, false);
     *line_start = false;
     if (lexer->lookahead == '"') {
-      lexer->advance(lexer, false);
-      while (lexer->lookahead != '"') {
-        if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-            lexer->lookahead == '\f' || lexer->lookahead == '\v')
-          return MODULE_SYMBOL_INVALID;
-        if (lexer->lookahead == '\\') {
-          lexer->advance(lexer, false);
-          if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-              lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
-              lexer->lookahead == '\v')
-            return MODULE_SYMBOL_INVALID;
-        }
-        lexer->advance(lexer, false);
-      }
-      lexer->advance(lexer, false);
+      if (!scan_quoted_string(lexer, false))
+        return MODULE_SYMBOL_INVALID;
     } else {
       SuffixIdResult suffix = scan_suffix_id(lexer, false);
       if (suffix == SUFFIX_ID_INVALID)
@@ -506,39 +519,23 @@ static bool is_fallback_brace_lead(TSLexer *lexer, bool *line_start) {
     *line_start = false;
     return true;
   }
-  if (lexer->lookahead == '"') {
-    lexer->advance(lexer, false);
-    while (lexer->lookahead != '"') {
-      if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-          lexer->lookahead == '\f' || lexer->lookahead == '\v')
+  bool string_key = lexer->lookahead == '"';
+  if (string_key || lexer->lookahead == '%') {
+    if (string_key) {
+      if (!scan_quoted_string(lexer, false))
         return false;
-      if (lexer->lookahead == '\\') {
-        lexer->advance(lexer, false);
-        if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-            lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
-            lexer->lookahead == '\v')
-          return false;
-      }
+    } else {
       lexer->advance(lexer, false);
+      if (scan_suffix_id(lexer, false) != SUFFIX_ID_COMPLETE)
+        return false;
     }
-    lexer->advance(lexer, false);
     lexer->mark_end(lexer);
     *line_start = false;
     if (!skip_payload_extras(lexer, line_start))
       return true;
     return lexer->lookahead != '=' && lexer->lookahead != ',' &&
-           lexer->lookahead != '}' && lexer->lookahead != '(';
-  }
-  if (lexer->lookahead == '%') {
-    lexer->advance(lexer, false);
-    if (scan_suffix_id(lexer, false) != SUFFIX_ID_COMPLETE)
-      return false;
-    lexer->mark_end(lexer);
-    *line_start = false;
-    if (!skip_payload_extras(lexer, line_start))
-      return true;
-    return lexer->lookahead != '=' && lexer->lookahead != ',' &&
-           lexer->lookahead != ':';
+           (string_key ? lexer->lookahead != '}' && lexer->lookahead != '('
+                       : lexer->lookahead != ':');
   }
   return lexer->lookahead == '@' || lexer->lookahead == '<' ||
          is_digit(lexer->lookahead) || lexer->lookahead == '.' ||
@@ -1045,33 +1042,9 @@ static bool scan_generic_property_tail(TSLexer *lexer, bool *line_start,
                                        int *braces, int *parens, int *brackets,
                                        int *angles) {
   int local_angles = 1, local_braces = 0, local_parens = 0, local_brackets = 0;
-  bool in_string = false;
 
   while (lexer->lookahead != '\0') {
     int32_t c = lexer->lookahead;
-    if (in_string) {
-      if (c == '\n' || c == '\f' || c == '\v') {
-        add_delimiter_depths(braces, parens, brackets, angles, local_braces,
-                             local_parens, local_brackets, local_angles);
-        return false;
-      }
-      lexer->advance(lexer, false);
-      if (line_start)
-        *line_start = false;
-      if (c == '\\') {
-        if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-            lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
-            lexer->lookahead == '\v') {
-          add_delimiter_depths(braces, parens, brackets, angles, local_braces,
-                               local_parens, local_brackets, local_angles);
-          return false;
-        }
-        lexer->advance(lexer, false);
-      } else if (c == '"') {
-        in_string = false;
-      }
-      continue;
-    }
     if (c == '\n' || c == '\r') {
       if (line_start)
         *line_start = true;
@@ -1101,8 +1074,8 @@ static bool scan_generic_property_tail(TSLexer *lexer, bool *line_start,
     if (line_start)
       *line_start = false;
     if (c == '"') {
-      in_string = true;
-      lexer->advance(lexer, false);
+      if (!scan_quoted_string(lexer, false))
+        break;
       continue;
     }
     if (c == '-') {
@@ -1166,33 +1139,8 @@ static bool scan_generic_property_tail(TSLexer *lexer, bool *line_start,
 static bool scan_generic_op_quote(TSLexer *lexer, bool mark, bool *line_start,
                                   int *braces, int *parens, int *brackets,
                                   int *angles) {
-  lexer->advance(lexer, false);
-  if (mark)
-    lexer->mark_end(lexer);
-
-  while (lexer->lookahead != '"') {
-    switch (lexer->lookahead) {
-    case '\0':
-    case '\n':
-    case '\f':
-    case '\v':
-      return false;
-    case '\\':
-      // Step past escaped char so `\"` does not end the string; grammar checks
-      // validity.
-      lexer->advance(lexer, false);
-      if (lexer->lookahead == '\0' || lexer->lookahead == '\n' ||
-          lexer->lookahead == '\r' || lexer->lookahead == '\f' ||
-          lexer->lookahead == '\v') {
-        return false;
-      }
-      lexer->advance(lexer, false);
-      break;
-    default:
-      lexer->advance(lexer, false);
-    }
-  }
-  lexer->advance(lexer, false);
+  if (!scan_quoted_string(lexer, mark))
+    return false;
 
   if (line_start)
     *line_start = false;
