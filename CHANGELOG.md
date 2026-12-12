@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **scanner:** stop unterminated strings in custom brace payloads and block
   arguments from hiding sibling operations and following functions.
+- **grammar:** accept fat arrows (`=>`) at the start of custom brace groups
+  and directly after their first element.
 - **scanner:** keep a block header whose type `<` or `[` is left open before
   `):` local to the block label, instead of losing the region, or hiding the
   block inside an opaque brace group.

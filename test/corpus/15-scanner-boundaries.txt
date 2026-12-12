@@ -1532,6 +1532,38 @@ test.prev %a
       (function_type))))
 
 ================================================================================
+Unclosed fat-arrow brace payloads preserve generic siblings and the next function
+================================================================================
+
+func.func @f() {
+  test.op { %x => %v
+  "test.first"() : () -> ()
+  test.op { "k" => %v
+  "test.second"() : () -> ()
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block
+            (operation (custom_operation (custom_op_name)))
+            (ERROR)
+            (operation (generic_operation (string_literal) (function_type)))
+            (operation (custom_operation (custom_op_name)))
+            (ERROR)
+            (operation (generic_operation (string_literal) (function_type))))))))
+  (operation
+    (custom_operation
+      (func_operation (symbol_ref_id) (func_arg_list) (region)))))
+
+================================================================================
 Unterminated block argument string preserves the block body and following function
 :cst
 ================================================================================

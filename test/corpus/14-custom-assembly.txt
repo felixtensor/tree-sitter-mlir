@@ -4006,3 +4006,26 @@ func.func @fat_arrow(%arg0: !hal.buffer_view, %wait: !hal.fence) {
             (operation
               rhs: (custom_operation
                 name: (custom_op_name)))))))))
+
+================================================================================
+Fat arrows at the start of custom brace groups and after their first element
+================================================================================
+
+test.op { => %v }
+test.op { %x => %y }
+test.op { "k" => %v }
+test.op <{ a => %v }>
+test.op <{ %x => %y }>
+test.op <{ "k" => %v }>
+"test.next"() : () -> ()
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation (custom_operation (custom_op_name) (value_use)))
+  (operation (custom_operation (custom_op_name) (value_use) (value_use)))
+  (operation (custom_operation (custom_op_name) (string_literal) (value_use)))
+  (operation (custom_operation (custom_op_name) (bare_id) (value_use)))
+  (operation (custom_operation (custom_op_name) (value_use) (value_use)))
+  (operation (custom_operation (custom_op_name) (string_literal) (value_use)))
+  (operation (generic_operation (string_literal) (function_type))))

@@ -86,7 +86,7 @@ const customBodyAngleBracket = $ => seq('[', optional($._custom_body_angle_eleme
 const braceStart = ($, follow, valueFollow, angleGroup) => choice(
   $.symbol_ref_id, angleGroup,
   $.integer_literal, $.float_literal, $.variadic,
-  '=', ':', '->', $._custom_body_operator_start,
+  '=', ':', '->', '=>', $._custom_body_operator_start,
   // String key precedes `=`, `,`, `}`; generic op name precedes `(`.
   seq($.string_literal, choice(follow, ':')),
   // Value starts a result list before `,`, `=`, `:`.
@@ -102,7 +102,7 @@ const braceFollow = ($, braced, extraGroups) => choice(
   $._custom_body_dialect_marker,
   extraGroups,
   $._custom_body_atom,
-  '->', $._custom_body_operator_punctuation,
+  '->', '=>', $._custom_body_operator_punctuation,
   $.trailing_location,
 );
 
@@ -543,7 +543,7 @@ export default grammar({
       $._custom_body_attribute_or_braced_element,
       $._custom_body_dialect_marker,
       $._custom_body_atom,
-      '->', $._custom_body_operator_punctuation,
+      '->', '=>', $._custom_body_operator_punctuation,
       $.trailing_location,
     ),
     // Inside `<...>`, `{...}` is never a region so `"str" (...)` cannot be a generic op;
