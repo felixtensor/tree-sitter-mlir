@@ -3599,6 +3599,10 @@
           "value": "->"
         },
         {
+          "type": "STRING",
+          "value": "=>"
+        },
+        {
           "type": "SYMBOL",
           "name": "_custom_body_operator_start"
         },
@@ -3798,6 +3802,10 @@
           "value": "->"
         },
         {
+          "type": "STRING",
+          "value": "=>"
+        },
+        {
           "type": "SYMBOL",
           "name": "_custom_body_operator_start"
         },
@@ -3903,6 +3911,10 @@
           "value": "->"
         },
         {
+          "type": "STRING",
+          "value": "=>"
+        },
+        {
           "type": "SYMBOL",
           "name": "_custom_body_operator_punctuation"
         },
@@ -3942,6 +3954,10 @@
         {
           "type": "STRING",
           "value": "->"
+        },
+        {
+          "type": "STRING",
+          "value": "=>"
         },
         {
           "type": "SYMBOL",

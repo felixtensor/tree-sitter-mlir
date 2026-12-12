@@ -198,7 +198,8 @@ In custom bodies, a `{...}` is resolved in order:
    `_custom_body_unclosed_brace_prefix` (excluding boundary-leading whitespace)
    so the missing `}` triggers a local `ERROR` and sibling syntax recovers.
    Nested delimiters, closed strings, comments, and `=` assignment keys remain
-   protected. An unterminated string stops at the string lexer's line boundary,
+   protected. A fat arrow after a string key or SSA value selects the fallback
+   brace path. An unterminated string stops at the string lexer's line boundary,
    so the fallback scanner can resume sibling detection. An opaque group with
    an unterminated string can emit a recovery prefix ending before the quote,
    preserving the string error and the following line for the parser. During a

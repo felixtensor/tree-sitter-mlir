@@ -525,7 +525,12 @@ static bool is_fallback_brace_lead(TSLexer *lexer, bool *line_start) {
     *line_start = false;
     if (!skip_payload_extras(lexer, line_start))
       return true;
-    return lexer->lookahead != '=' && lexer->lookahead != ',' &&
+    if (lexer->lookahead == '=') {
+      // Only the contiguous fat arrow introduces a fallback payload here.
+      lexer->advance(lexer, false);
+      return lexer->lookahead == '>';
+    }
+    return lexer->lookahead != ',' &&
            (string_key ? lexer->lookahead != '}' && lexer->lookahead != '('
                        : lexer->lookahead != ':');
   }
