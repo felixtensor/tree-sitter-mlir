@@ -197,8 +197,17 @@ In custom bodies, a `{...}` is resolved in order:
    operation/block boundary or EOF before `}`, it emits
    `_custom_body_unclosed_brace_prefix` (excluding boundary-leading whitespace)
    so the missing `}` triggers a local `ERROR` and sibling syntax recovers.
-   Nested delimiters, strings, comments, and `=` assignment keys remain
-   protected.
+   Nested delimiters, closed strings, comments, and `=` assignment keys remain
+   protected. An unterminated string stops at the string lexer's line boundary,
+   so the fallback scanner can resume sibling detection. An opaque group with
+   an unterminated string can emit a recovery prefix ending before the quote,
+   preserving the string error and the following line for the parser. During a
+   block-label probe, a broken argument string, or an argument list whose `):`
+   arrives while a type `<` or `[` is still open, rules out an opaque brace
+   group so the grammar can recover inside the block. The argument prefix
+   probe also runs during recovery after a missing `}`. It scans the full
+   header only if the first character after `(`, whitespace and comments
+   is `%`.
 
 **Known limits** (consumers needing exact ODS-level classification should layer
 an MLIR-aware tool over tree-sitter):
@@ -288,6 +297,7 @@ incremental fuzzing:
 | Token | Role |
 | --- | --- |
 | `caret_id` / `_block_label_id` | Successor/reference vs block label (lookahead skips strings and `->`) |
+| `_unclosed_block_arg_prefix` | Localizes a broken string or unclosed type delimiter inside block arguments when `):` exposes the end of the malformed header |
 | `_custom_body_dimension_separator` | `x` in `16x16` / `16x?` |
 | `_op_result_sigil` / `_generic_op_quote` | Line-start op boundaries (including spaced/commented/hex `:N` result counts, separated `%x #N` operands, and balanced non-dict `<properties>`); consumes only `%` / `"` so normal grammar builds the full node |
 | `_attribute_alias_sigil` / `_type_alias_sigil` | Line-start `#name =` / `!name =` (including numeric, `$`, and hyphenated alias spellings); consumes only `#` / `!` |

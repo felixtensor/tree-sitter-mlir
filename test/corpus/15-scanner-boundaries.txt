@@ -1530,3 +1530,231 @@ test.prev %a
               (bare_id)
               (integer_literal)))))
       (function_type))))
+
+================================================================================
+Unterminated block argument string preserves the block body and following function
+:cst
+================================================================================
+func.func @f() {
+  ^bb0(%arg: !ty<"unclosed
+  ):
+  "test.next"() : () -> ()
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+0:0  - 6:0    •toplevel
+0:0  - 4:1      •operation
+0:0  - 4:1        rhs: •custom_operation
+0:0  - 4:1          •func_operation
+0:0  - 0:9             "func.func"
+0:10 - 0:12            sym_name: symbol_ref_id
+0:10 - 0:11              "@"
+0:12 - 0:14           arguments: func_arg_list
+0:12 - 0:13             "("
+0:13 - 0:14             ")"
+0:15 - 4:1            body: •region
+0:15 - 0:16             "{"
+1:2  - 3:26             •block
+1:2  - 2:4                •block_label
+1:2  - 1:6                   caret_id `^bb0`
+1:6  - 2:3                  •ERROR
+2:2  - 2:3                     ")"
+2:3  - 2:4                   ":"
+3:2  - 3:26                operation
+3:2  - 3:26                  rhs: generic_operation
+3:2  - 3:13                    string_literal
+3:2  - 3:3                       "\""
+3:12 - 3:13                      "\""
+3:13 - 3:14                   "("
+3:14 - 3:15                   ")"
+3:16 - 3:17                   ":"
+3:18 - 3:26                   function_type
+3:18 - 3:19                     "("
+3:19 - 3:20                     ")"
+3:21 - 3:23                     "->"
+3:24 - 3:25                     "("
+3:25 - 3:26                     ")"
+4:0  - 4:1              "}"
+5:0  - 5:20     operation
+5:0  - 5:20       rhs: custom_operation
+5:0  - 5:20         func_operation
+5:0  - 5:9            "func.func"
+5:10 - 5:15           sym_name: symbol_ref_id
+5:10 - 5:11             "@"
+5:15 - 5:17           arguments: func_arg_list
+5:15 - 5:16             "("
+5:16 - 5:17             ")"
+5:18 - 5:20           body: region
+5:18 - 5:19             "{"
+5:19 - 5:20             "}"
+
+
+================================================================================
+Unterminated string before a block argument type closer preserves the region
+================================================================================
+
+test.op {
+  ^bb(%arg: !d.ty<"oops
+  >):
+  "test.inner"() : () -> ()
+}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (custom_op_name)
+      (region
+        (block
+          (block_label
+            (caret_id)
+            (block_arg_list
+              (value_use)
+              (type
+                (dialect_type
+                  (pretty_dialect_item
+                    (dialect_namespace)
+                    (dialect_ident)
+                    (pretty_dialect_item_body (ERROR)))))))
+          (operation (generic_operation (string_literal) (function_type))))))))
+
+================================================================================
+An unclosed block argument type preserves the block body and following function
+================================================================================
+
+func.func @f() {
+  ^bb0(%arg: !ty<"closed"
+  ):
+  "test.next"() : () -> ()
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (block
+            (block_label (caret_id) (ERROR))
+            (operation (generic_operation (string_literal) (function_type))))))))
+  (operation
+    (custom_operation
+      (func_operation (symbol_ref_id) (func_arg_list) (region)))))
+
+================================================================================
+An inner paren before a colon remains part of the block argument type
+================================================================================
+
+"test.op"() ({
+^bb0(%arg: !d.ty<("closed"): i32>):
+  "test.end"() : () -> ()
+}) : () -> ()
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    rhs: (generic_operation
+      (string_literal)
+      (region
+        (block
+          (block_label
+            (caret_id)
+            (block_arg_list
+              (value_use)
+              (type
+                (dialect_type
+                  (pretty_dialect_item
+                    (dialect_namespace)
+                    (dialect_ident)
+                    (pretty_dialect_item_body
+                      (string_literal)
+                      (type (builtin_type (integer_type)))))))))
+          (operation
+            rhs: (generic_operation (string_literal) (function_type)))))
+      (function_type))))
+
+================================================================================
+An unclosed block argument type does not hide a custom-op region
+================================================================================
+
+test.op {
+  ^bb0(%arg: !ty<"closed"
+  ):
+  "test.inner"() : () -> ()
+}
+"test.next"() : () -> ()
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (custom_op_name)
+      (region
+        (block
+          (block_label (caret_id) (ERROR))
+          (operation (generic_operation (string_literal) (function_type)))))))
+  (operation (generic_operation (string_literal) (function_type))))
+
+================================================================================
+A block argument type closed on a later line stays a complete header
+================================================================================
+
+"test.op"() ({
+^bb0(%arg: !d.ty<"x",
+    i32>):
+  "test.end"() : () -> ()
+}) : () -> ()
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (generic_operation
+      (string_literal)
+      (region
+        (block
+          (block_label
+            (caret_id)
+            (block_arg_list
+              (value_use)
+              (type
+                (dialect_type
+                  (pretty_dialect_item
+                    (dialect_namespace)
+                    (dialect_ident)
+                    (pretty_dialect_item_body
+                      (string_literal)
+                      (type (builtin_type (integer_type)))))))))
+          (operation (generic_operation (string_literal) (function_type)))))
+      (function_type))))
+
+================================================================================
+A missing stride list bracket keeps the terminator inside its block
+================================================================================
+
+func.func @f() {
+  ^bb0(%arg: memref<4xi32, strided<[1>>):
+  return
+}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (block
+            (block_label (caret_id) (ERROR))
+            (operation (custom_operation (custom_op_name)))))))))

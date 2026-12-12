@@ -21,6 +21,7 @@ enum TokenType {
   PRETTY_DIALECT_FALLBACK,
   PRETTY_DIALECT_SYMBOL_REF_COLONCOLON,
   COMPLEX_TYPE_KEYWORD,
+  UNCLOSED_BLOCK_ARG_PREFIX,
 };
 
 void *tree_sitter_mlir_external_scanner_create(void) { return NULL; }
@@ -300,38 +301,29 @@ static ExtrasScanResult skip_extras(TSLexer *lexer) {
 typedef enum {
   BLOCK_LABEL_TAIL_NOT_FOUND,
   BLOCK_LABEL_TAIL_FOUND,
+  BLOCK_LABEL_TAIL_UNCLOSED_ARGS,
   OUTER_BRACE_CLOSED,
 } BlockLabelTailResult;
 
 static BlockLabelTailResult
-at_block_label_tail(TSLexer *lexer, int *brace_depth, bool *line_start);
+at_block_label_tail(TSLexer *lexer, int *brace_depth, bool *line_start,
+                    bool mark_unclosed_prefix);
 
 // After `{` with an already-verified opaque lead: consume one balanced `{...}`
-// group (ignoring strings and line comments). Returns false on EOF so unclosed
-// groups fall back to grammar recovery.
-static bool scan_opaque_brace_tail(TSLexer *lexer, int depth) {
-  bool in_string = false;
-
+// group (ignoring strings and line comments). Leave malformed groups to
+// grammar recovery.
+static bool scan_opaque_brace_tail(TSLexer *lexer, int depth, bool allow_unclosed) {
   while (lexer->lookahead != '\0') {
-    if (in_string) {
-      if (lexer->lookahead == '\\') {
-        lexer->advance(lexer, false);
-        if (lexer->lookahead == '\0') {
-          return false;
-        }
-        lexer->advance(lexer, false);
-      } else if (lexer->lookahead == '"') {
-        in_string = false;
-        lexer->advance(lexer, false);
-      } else {
-        lexer->advance(lexer, false);
-      }
-      continue;
-    }
-
     if (lexer->lookahead == '"') {
-      in_string = true;
-      lexer->advance(lexer, false);
+      if (allow_unclosed)
+        lexer->mark_end(lexer);
+      if (!scan_quoted_string(lexer, false)) {
+        if (!allow_unclosed)
+          return false;
+        // Keep the bad quote visible to recovery even if a '}' follows it.
+        lexer->result_symbol = CUSTOM_BODY_UNCLOSED_BRACE_PREFIX;
+        return true;
+      }
       continue;
     }
 
@@ -551,21 +543,12 @@ static bool is_fallback_brace_lead(TSLexer *lexer, bool *line_start) {
 // the prefix token so balanced payloads keep full grammar CST nodes.
 static bool scan_fallback_brace_tail(TSLexer *lexer, bool line_start) {
   int braces = 1, parens = 0, brackets = 0, angles = 0;
-  bool in_string = false;
   while (lexer->lookahead != '\0') {
     // Keep boundary-leading whitespace outside the prefix so following scanners
     // see newlines.
     if (!line_start)
       lexer->mark_end(lexer);
     int32_t c = lexer->lookahead;
-    if (in_string) {
-      lexer->advance(lexer, false);
-      if (c == '\\' && lexer->lookahead != '\0')
-        lexer->advance(lexer, false);
-      else if (c == '"')
-        in_string = false;
-      continue;
-    }
     if (c == '\n' || c == '\r') {
       line_start = true;
       lexer->advance(lexer, false);
@@ -611,8 +594,10 @@ static bool scan_fallback_brace_tail(TSLexer *lexer, bool line_start) {
         continue;
       }
       int nested_braces = 0;
-      if (at_block_label_tail(lexer, &nested_braces, &line_start) ==
-          BLOCK_LABEL_TAIL_FOUND)
+      BlockLabelTailResult tail =
+          at_block_label_tail(lexer, &nested_braces, &line_start, false);
+      if (tail == BLOCK_LABEL_TAIL_FOUND ||
+          tail == BLOCK_LABEL_TAIL_UNCLOSED_ARGS)
         return false;
       continue;
     }
@@ -682,9 +667,11 @@ static bool scan_fallback_brace_tail(TSLexer *lexer, bool line_start) {
       scan_dialect_envelope_tail(lexer, &angles);
       continue;
     }
-    if (c == '"')
-      in_string = true;
-    else if (c == '{')
+    if (c == '"') {
+      (void)scan_quoted_string(lexer, false);
+      continue;
+    }
+    if (c == '{')
       braces++;
     else if (c == '}' && --braces == 0)
       return true;
@@ -735,7 +722,7 @@ static bool scan_custom_brace_group(TSLexer *lexer, bool allow_unclosed,
     if (!allow_opaque)
       return false;
     lexer->result_symbol = CUSTOM_BODY_OPAQUE_BRACE_GROUP;
-    return scan_opaque_brace_tail(lexer, 1);
+    return scan_opaque_brace_tail(lexer, 1, allow_unclosed);
   }
 
   if (lexer->lookahead != '^') {
@@ -760,7 +747,7 @@ static bool scan_custom_brace_group(TSLexer *lexer, bool allow_unclosed,
       lexer->advance(lexer, false);
     } while (is_identifier_char(lexer->lookahead));
   } else {
-    return scan_opaque_brace_tail(lexer, 1);
+    return scan_opaque_brace_tail(lexer, 1, allow_unclosed);
   }
 
   // Immediate non-numeric `:` is compact block-label syntax; consume numeric
@@ -777,7 +764,7 @@ static bool scan_custom_brace_group(TSLexer *lexer, bool allow_unclosed,
   if (lexer->lookahead == '#') {
     lexer->advance(lexer, false);
     if (!is_digit(lexer->lookahead)) {
-      return scan_opaque_brace_tail(lexer, 1);
+      return scan_opaque_brace_tail(lexer, 1, allow_unclosed);
     }
     do {
       lexer->advance(lexer, false);
@@ -786,14 +773,15 @@ static bool scan_custom_brace_group(TSLexer *lexer, bool allow_unclosed,
 
   int brace_depth = 1;
   BlockLabelTailResult block_label_tail =
-      at_block_label_tail(lexer, &brace_depth, NULL);
-  if (block_label_tail == BLOCK_LABEL_TAIL_FOUND) {
+      at_block_label_tail(lexer, &brace_depth, NULL, false);
+  if (block_label_tail == BLOCK_LABEL_TAIL_FOUND ||
+      block_label_tail == BLOCK_LABEL_TAIL_UNCLOSED_ARGS) {
     return false;
   }
   if (block_label_tail == OUTER_BRACE_CLOSED) {
     return true;
   }
-  return scan_opaque_brace_tail(lexer, brace_depth);
+  return scan_opaque_brace_tail(lexer, brace_depth, allow_unclosed);
 }
 
 static bool skip_label_extras(TSLexer *lexer) {
@@ -838,15 +826,21 @@ static bool scan_alias_definition_sigil(TSLexer *lexer) {
 }
 
 static BlockLabelTailResult
-at_block_label_tail(TSLexer *lexer, int *brace_depth, bool *line_start) {
+at_block_label_tail(TSLexer *lexer, int *brace_depth, bool *line_start,
+                    bool mark_unclosed_prefix) {
   bool has_outer_brace = *brace_depth > 0;
   if (!skip_probe_extras(lexer, line_start)) {
     return BLOCK_LABEL_TAIL_NOT_FOUND;
   }
 
   if (lexer->lookahead == '(') {
-    int32_t depth = 1;
+    int32_t depth = 1, parens = 1;
     lexer->advance(lexer, false);
+    // During recovery any '(' can reach the prefix probe. Only scan a
+    // potential argument list if its first argument starts with an SSA sigil.
+    if (mark_unclosed_prefix &&
+        (!skip_label_extras(lexer) || lexer->lookahead != '%'))
+      return BLOCK_LABEL_TAIL_NOT_FOUND;
     while (depth > 0) {
       // A lone `/` inside block-arg types (e.g. `!d.t<a/b>`) is already
       // consumed.
@@ -856,18 +850,39 @@ at_block_label_tail(TSLexer *lexer, int *brace_depth, bool *line_start) {
         return BLOCK_LABEL_TAIL_NOT_FOUND;
       case '"':
         // Skip strings so embedded brackets or `//` do not disturb nesting.
-        lexer->advance(lexer, false);
-        while (lexer->lookahead != '"' && lexer->lookahead != '\0') {
-          if (lexer->lookahead == '\\') {
-            lexer->advance(lexer, false);
-          }
-          lexer->advance(lexer, false);
-        }
-        if (lexer->lookahead == '\0') {
+        if (scan_quoted_string(lexer, false))
+          continue;
+        // An opaque brace token would hide this error and the entire block.
+        if (has_outer_brace)
+          return BLOCK_LABEL_TAIL_UNCLOSED_ARGS;
+        if (mark_unclosed_prefix)
+          lexer->mark_end(lexer);
+        if (!skip_probe_extras(lexer, line_start))
           return BLOCK_LABEL_TAIL_NOT_FOUND;
+        // Keep the brace prefix before the label on a match. On a miss,
+        // preserve whether the next token begins a new line for sibling probes.
+        while (depth > 1 &&
+               (lexer->lookahead == '>' || lexer->lookahead == ']')) {
+          lexer->advance(lexer, false);
+          depth--;
+          if (line_start) {
+            *line_start = false;
+            skip_inline_space(lexer, false);
+          } else if (!skip_label_extras(lexer)) {
+            return BLOCK_LABEL_TAIL_NOT_FOUND;
+          }
         }
-        break;
+        if (lexer->lookahead == ')') {
+          lexer->advance(lexer, false);
+          if (skip_probe_extras(lexer, line_start) && lexer->lookahead == ':')
+            return depth == 1 ? BLOCK_LABEL_TAIL_FOUND
+                              : BLOCK_LABEL_TAIL_UNCLOSED_ARGS;
+        }
+        return BLOCK_LABEL_TAIL_NOT_FOUND;
       case '(':
+        parens++;
+        depth++;
+        break;
       case '<':
       case '[':
         depth++;
@@ -894,6 +909,18 @@ at_block_label_tail(TSLexer *lexer, int *brace_depth, bool *line_start) {
         }
         continue;
       case ')':
+        // The outer argument list closed before an inner type delimiter.
+        // Keep the paren and colon available to block-header recovery.
+        if (--parens == 0 && depth > 1) {
+          if (mark_unclosed_prefix)
+            lexer->mark_end(lexer);
+          lexer->advance(lexer, false);
+          return skip_probe_extras(lexer, line_start) && lexer->lookahead == ':'
+                     ? BLOCK_LABEL_TAIL_UNCLOSED_ARGS
+                     : BLOCK_LABEL_TAIL_NOT_FOUND;
+        }
+        depth--;
+        break;
       case '>':
       case ']':
         depth--;
@@ -1416,6 +1443,17 @@ bool tree_sitter_mlir_external_scanner_scan(void *payload, TSLexer *lexer,
       lexer->lookahead == ':') {
     return scan_pretty_dialect_symbol_ref_coloncolon(lexer);
   }
+  // Keep this probe active during recovery after a missing '}'. Otherwise
+  // skipping the label lets '(' start a custom payload that swallows the block.
+  // On a miss the internal lexer must retry '(' at the original position.
+  if (valid_symbols[UNCLOSED_BLOCK_ARG_PREFIX] && lexer->lookahead == '(') {
+    int brace_depth = 0;
+    if (at_block_label_tail(lexer, &brace_depth, NULL, true) !=
+        BLOCK_LABEL_TAIL_UNCLOSED_ARGS)
+      return false;
+    lexer->result_symbol = UNCLOSED_BLOCK_ARG_PREFIX;
+    return true;
+  }
   if (!recovering && valid_symbols[PRETTY_DIALECT_FALLBACK]) {
     return scan_pretty_dialect_fallback(lexer);
   }
@@ -1540,9 +1578,10 @@ bool tree_sitter_mlir_external_scanner_scan(void *payload, TSLexer *lexer,
 
   int brace_depth = 0;
   BlockLabelTailResult block_label_tail =
-      at_block_label_tail(lexer, &brace_depth, NULL);
+      at_block_label_tail(lexer, &brace_depth, NULL, false);
   bool is_block_label =
-      can_be_block_label && block_label_tail == BLOCK_LABEL_TAIL_FOUND;
+      can_be_block_label && (block_label_tail == BLOCK_LABEL_TAIL_FOUND ||
+                             block_label_tail == BLOCK_LABEL_TAIL_UNCLOSED_ARGS);
   if (is_block_label && valid_symbols[BLOCK_LABEL_ID]) {
     lexer->result_symbol = BLOCK_LABEL_ID;
     return true;
