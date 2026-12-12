@@ -92,6 +92,8 @@ jobs:
         run: |
           set -euo pipefail
           example="$(find examples -name '*.mlir' -print -quit)"
+          # Build the native parser once outside the per-query timeout.
+          timeout 60 tree-sitter parse --quiet "${example}"
           for query in queries/*.scm; do
             echo "Compiling ${query}"
             timeout 15 tree-sitter query "${query}" "${example}" >/dev/null
