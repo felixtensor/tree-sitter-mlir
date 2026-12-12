@@ -129,6 +129,7 @@ export default grammar({
     $._pretty_dialect_fallback,
     $._pretty_dialect_symbol_ref_coloncolon,
     $._complex_type_keyword,
+    $._unclosed_block_arg_prefix,
   ],
 
   // All 13 conflicts are load-bearing; full rationale in docs/ARCHITECTURE.md.
@@ -675,7 +676,13 @@ export default grammar({
       optional($.trailing_location),
     ),
     _value_use_and_type_list: $ => commaSep1($._value_use_and_type),
-    block_arg_list: $ => seq('(', optional($._value_use_and_type_list), ')'),
+    block_arg_list: $ => choice(
+      seq('(', optional($._value_use_and_type_list), ')'),
+      // Recovery-only branch: the prefix consumes the malformed arguments.
+      // The expected quote intentionally fails at `)`, keeping recovery
+      // local to the block header.
+      seq($._unclosed_block_arg_prefix, '"', ')'),
+    ),
     _value_arg_list: $ => seq('(', optional(choice(
       $._value_use_type_list, // bulk: (%v0, %v1 : t0, t1)
       $._value_use_and_type_list, // per-pair: (%v0 : t0, %v1 : t1)

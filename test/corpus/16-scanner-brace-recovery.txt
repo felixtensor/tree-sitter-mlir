@@ -1754,3 +1754,226 @@ func.func @after() { return }
             (operation
               rhs: (custom_operation
                 name: (custom_op_name)))))))))
+
+================================================================================
+Unterminated dictionary string preserves sibling operations and functions
+================================================================================
+
+func.func @f() {
+  test.op { key = " }
+  %x = "test.next"() : () -> i32
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block
+            (operation (custom_operation (custom_op_name)))
+            (ERROR)
+            (operation
+              (op_result (value_use))
+              (generic_operation
+                (string_literal)
+                (function_type (type (builtin_type (integer_type)))))))))))
+  (operation
+    (custom_operation
+      (func_operation (symbol_ref_id) (func_arg_list) (region)))))
+
+
+================================================================================
+Unterminated opaque brace string does not pair with a later location
+================================================================================
+
+func.func @f() {
+  test.op { #attr, "unclosed
+  "test.next"() : () -> ()
+}
+func.func @next() {
+  return loc("}":1:1)
+}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block
+            (operation (custom_operation (custom_op_name)))
+            (ERROR (UNEXPECTED 'c'))
+            (operation (generic_operation (string_literal) (function_type))))))))
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block
+            (operation
+              (custom_operation (custom_op_name))
+              (trailing_location (location (string_literal) (integer_literal) (integer_literal))))))))))
+
+
+================================================================================
+An opaque brace closer does not hide an unterminated string
+================================================================================
+
+func.func @f() {
+  test.op { #attr, "unclosed
+  }
+  "test.next"() : () -> ()
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block
+            (operation (custom_operation (custom_op_name) (ERROR (UNEXPECTED 'c'))))
+            (operation (generic_operation (string_literal) (function_type))))))))
+  (operation
+    (custom_operation
+      (func_operation (symbol_ref_id) (func_arg_list) (region)))))
+
+
+================================================================================
+Unterminated block argument string in a fallback brace preserves siblings
+================================================================================
+
+func.func @f() {
+  test.op { key = enum
+  ^bb0(%arg: !ty<"unclosed
+  ):
+  "test.next"() : () -> ()
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block
+            (operation (custom_operation (custom_op_name))))
+          (ERROR)
+          (block
+            (block_label (caret_id) (ERROR))
+            (operation (generic_operation (string_literal) (function_type))))))))
+  (operation
+    (custom_operation
+      (func_operation (symbol_ref_id) (func_arg_list) (region)))))
+
+
+================================================================================
+A broken block header without a closing paren leaves the next operation visible
+================================================================================
+
+func.func @f() {
+  test.op { key = enum
+  ^ref(%arg: !d.ty<"oops
+  >
+  "test.sibling"() : () -> ()
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block
+            (operation (custom_operation (custom_op_name)))
+            (ERROR)
+            (operation (generic_operation (string_literal) (function_type))))))))
+  (operation
+    (custom_operation
+      (func_operation (symbol_ref_id) (func_arg_list) (region)))))
+
+================================================================================
+A type closer after a broken string keeps the block label outside the brace prefix
+================================================================================
+
+func.func @f() {
+  test.op { key = enum
+  ^bb(%arg: !d.ty<"oops
+  >):
+  "test.next"() : () -> ()
+}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block (operation (custom_operation (custom_op_name))))
+          (ERROR)
+          (block
+            (block_label
+              (caret_id)
+              (block_arg_list
+                (value_use)
+                (type
+                  (dialect_type
+                    (pretty_dialect_item
+                      (dialect_namespace)
+                      (dialect_ident)
+                      (pretty_dialect_item_body (ERROR)))))))
+            (operation (generic_operation (string_literal) (function_type)))))))))
+
+================================================================================
+An unfinished brace and a missing type closer preserve the following block
+================================================================================
+
+func.func @f() {
+  test.op { key = enum
+  ^bb0(%arg: !ty<"closed"
+  ):
+  "test.next"() : () -> ()
+}
+func.func @next() {}
+
+--------------------------------------------------------------------------------
+
+(toplevel
+  (operation
+    (custom_operation
+      (func_operation
+        (symbol_ref_id)
+        (func_arg_list)
+        (region
+          (entry_block (operation (custom_operation (custom_op_name))))
+          (ERROR)
+          (block
+            (block_label (caret_id) (ERROR))
+            (operation (generic_operation (string_literal) (function_type))))))))
+  (operation
+    (custom_operation
+      (func_operation (symbol_ref_id) (func_arg_list) (region)))))

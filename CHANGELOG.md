@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dialect-body, and attribute-value positions, highlighted as `@type.builtin`.
 
 ### Fixed
+- **scanner:** stop unterminated strings in custom brace payloads and block
+  arguments from hiding sibling operations and following functions.
+- **scanner:** keep a block header whose type `<` or `[` is left open before
+  `):` local to the block label, instead of losing the region, or hiding the
+  block inside an opaque brace group.
 - **grammar/ci:** eliminate the `ts_query__analyze_patterns` combinatorial
   branch blowup on `custom_operation` (which stalled downstream Zed
   `brackets.scm` compilation after `#121` and risked blowups on
