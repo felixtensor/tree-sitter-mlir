@@ -71,7 +71,7 @@ jobs:
 
       - name: Extract release notes from CHANGELOG.md
         id: changelog
-        uses: felixtensor/extract-release-notes@fbeecb23542fce1c1299bf215652b2ffbd71885f # v1.0.1
+        uses: felixtensor/extract-release-notes@ff17c4307c849f73516f6c85a3e53fa51f7c3718 # v1.0.2
         with:
           version: ${{ github.ref_name }}
 
