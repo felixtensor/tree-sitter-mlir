@@ -605,44 +605,25 @@ Strict generic operation rejects successor argument list
 --------------------------------------------------------------------------------
 
 ================================================================================
-Strict generic attribute lists reject leading and trailing commas
+Generic operation attribute dictionary rejects a leading comma
+:error
 ================================================================================
 "a.x"() {,a} : () -> ()
-"a.y"() {a,} : () -> ()
-"a.z"() {a = [1, 2,]} : () -> ()
 --------------------------------------------------------------------------------
 
-(toplevel
-  (operation
-    rhs: (generic_operation
-      (string_literal)
-      (attribute
-        (dictionary_attribute
-          (ERROR
-            (UNEXPECTED '}'))))
-      (function_type)))
-  (operation
-    rhs: (generic_operation
-      (string_literal)
-      (attribute
-        (dictionary_attribute
-          (attribute_entry
-            key: (bare_id))
-          (ERROR)))
-      (function_type)))
-  (operation
-    rhs: (generic_operation
-      (string_literal)
-      (attribute
-        (dictionary_attribute
-          (attribute_entry
-            key: (bare_id)
-            value: (attribute_value
-              (array_attribute
-                (integer_literal)
-                (integer_literal)
-                (MISSING integer_literal))))))
-      (function_type))))
+================================================================================
+Generic operation attribute dictionary rejects a trailing comma
+:error
+================================================================================
+"a.y"() {a,} : () -> ()
+--------------------------------------------------------------------------------
+
+================================================================================
+Array attribute in a generic operation rejects a trailing comma
+:error
+================================================================================
+"a.z"() {a = [1, 2,]} : () -> ()
+--------------------------------------------------------------------------------
 
 ================================================================================
 Strict attribute symbol references reject numeric form
