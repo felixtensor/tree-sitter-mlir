@@ -295,7 +295,7 @@ jobs:
   # The upstream GitHub release workflow still builds its own release artifacts.
   github-release:
     needs: [verify-version, release-approval]
-    uses: tree-sitter/workflows/.github/workflows/release.yml@dca539e07998ac429e185349d3dd194d2c7418d3
+    uses: tree-sitter/workflows/.github/workflows/release.yml@ae8b0ffd17af9af54cbdbc38c6950822e6bb350d
     with:
       release-body: ${{needs.verify-version.outputs.release-body}}
 
