@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: tree-sitter/workflows/.github/workflows/regenerate.yml@dca539e07998ac429e185349d3dd194d2c7418d3
+    uses: tree-sitter/workflows/.github/workflows/regenerate.yml@ae8b0ffd17af9af54cbdbc38c6950822e6bb350d
     with:
       # tree-sitter@0.25.0 fails to build its Node binding under Node 24.
       node-version: "22"
